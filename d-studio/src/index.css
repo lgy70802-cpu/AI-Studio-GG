@@ -167,6 +167,24 @@
   100% { transform: translateX(240%) skewX(-22deg); opacity: 0.3; }
 }
 
+@keyframes teRollerIn {
+  0% { transform: translateY(46%); opacity: 0.12; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.te-roller-digit {
+  animation: teRollerIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes teFlipHalfIn {
+  0% { transform: perspective(6em) rotateX(-68deg); opacity: 0.35; }
+  100% { transform: perspective(6em) rotateX(0deg); opacity: 1; }
+}
+
+.te-flip-digit {
+  animation: teFlipHalfIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 
 /* Let the workspace header act as the native window caption. */
 .desktop-titlebar { app-region: drag; }

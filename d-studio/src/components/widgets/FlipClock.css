@@ -5,7 +5,12 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
-.pixbuddy-flip-group { display: inline-flex; gap: .06em; }
+
+.pixbuddy-flip-group {
+  display: inline-flex;
+  gap: .06em;
+}
+
 .pixbuddy-flip-card {
   position: relative;
   display: inline-flex;
@@ -19,17 +24,49 @@
   overflow: hidden;
   perspective: 4em;
 }
-.pixbuddy-flip-card > span { display: block; }
-.pixbuddy-flip-digit { animation: pixbuddy-flip-in 220ms ease-out; }
-.pixbuddy-flip-separator { opacity: .7; }
-.pixbuddy-flip-seconds { font-size: .55em; }
-.pixbuddy-flip-period { font-size: .25em; opacity: .8; }
-.pixbuddy-flip-clock-portrait { flex-direction: column; }
-.pixbuddy-flip-clock-portrait .pixbuddy-flip-separator { display: none; }
-@keyframes pixbuddy-flip-in {
-  from { transform: rotateX(-75deg); opacity: .45; }
-  to { transform: rotateX(0); opacity: 1; }
+
+.pixbuddy-flip-card > span {
+  display: block;
 }
+
+.pixbuddy-flip-digit {
+  animation: pixbuddy-flip-in 220ms ease-out;
+}
+
+.pixbuddy-flip-separator {
+  opacity: .7;
+}
+
+.pixbuddy-flip-seconds {
+  font-size: .55em;
+}
+
+.pixbuddy-flip-period {
+  font-size: .25em;
+  opacity: .8;
+}
+
+.pixbuddy-flip-clock-portrait {
+  flex-direction: column;
+}
+
+.pixbuddy-flip-clock-portrait .pixbuddy-flip-separator {
+  display: none;
+}
+
+@keyframes pixbuddy-flip-in {
+  from {
+    transform: rotateX(-75deg);
+    opacity: .45;
+  }
+  to {
+    transform: rotateX(0);
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pixbuddy-flip-digit { animation: none; }
+  .pixbuddy-flip-digit {
+    animation: none;
+  }
 }

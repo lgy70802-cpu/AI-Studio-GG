@@ -1,4 +1,4 @@
-param([string]$Version = '0.2.16', [string]$Iscc, [string]$UpdateBaseUrl, [string]$ReleaseNotesFile)
+param([string]$Version = '0.2.16', [string]$Iscc, [string]$UpdateBaseUrl, [string]$ReleaseNotesFile, [string]$BuiltinResourcesZip)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must have the form 0.2.0' }
 Push-Location $PSScriptRoot
@@ -21,6 +21,9 @@ try {
     if ($LASTEXITCODE) { throw 'Desktop publish failed' }
     New-Item -ItemType Directory -Force (Join-Path $app 'Web') | Out-Null
     Copy-Item d-studio/dist/* (Join-Path $app 'Web') -Recurse -Force
+    if ($BuiltinResourcesZip) {
+        & (Join-Path $PSScriptRoot 'packaging/prepare-builtin-resources.ps1') -Archive $BuiltinResourcesZip -Version $Version -Destination (Join-Path $app 'BuiltinResources')
+    }
     & (Join-Path $PSScriptRoot 'packaging/copy-video-converter.ps1') -Destination (Join-Path $app 'VideoConverter')
     $bootstrap = Join-Path $PSScriptRoot 'artifacts/packaging/MicrosoftEdgeWebview2Setup.exe'
     if (!(Test-Path $bootstrap)) {

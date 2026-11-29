@@ -45,6 +45,7 @@ import { createBlankEditorProject, makeElement } from '../data/editorCatalog';
 import { pluginCapability } from '../data/pluginCatalog';
 
 interface SecondaryViewsProps {
+  renderOnline?: (fallback: React.ReactNode) => React.ReactNode;
   onFlushLibrary: () => Promise<void>;
   scheduleRuntime: ScheduleRuntime | null;
   searchQuery: string;
@@ -125,7 +126,7 @@ interface SecondaryViewsProps {
 
 export const SecondaryViews: React.FC<SecondaryViewsProps> = ({
   onFlushLibrary,
-  scheduleRuntime, searchQuery, onClearSearch,
+  scheduleRuntime, searchQuery, onClearSearch, renderOnline,
   section,
   themes,
   activeTheme,
@@ -261,7 +262,7 @@ export const SecondaryViews: React.FC<SecondaryViewsProps> = ({
         if (item.deletedAt) return false;
         const official = item.source === 'official' || (!item.source && INITIAL_THEMES.some(theme =>
           theme.id === item.id && (!theme.source || theme.source === 'official')));
-        if (!official) return false;
+        if (!official || item.onlineResourceId) return false;
         if (categoryFilter !== '全部' && item.category !== categoryFilter) return false;
         return true;
       })
@@ -277,7 +278,7 @@ export const SecondaryViews: React.FC<SecondaryViewsProps> = ({
       return item.inLibrary !== false ? `${base} · 已入库` : base;
     };
 
-    return (
+    const fallback = (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-white p-5 shadow-[0_10px_28px_rgba(30,20,80,0.04)]">
           <div>
@@ -384,6 +385,8 @@ export const SecondaryViews: React.FC<SecondaryViewsProps> = ({
         )}
       </div>
     );
+
+    return renderOnline ? renderOnline(fallback) : fallback;
   }
 
   if (section === 'creator') {

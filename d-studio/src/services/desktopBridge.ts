@@ -1,3 +1,4 @@
+import { CLIENT_ENGINE_VERSION } from '../types/editor';
 import type { DeviceInfo } from '../data/themes';
 
 type Bridge = {
@@ -10,7 +11,11 @@ const session = crypto.randomUUID();
 let sequence = 0;
 const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
 bridge?.addEventListener('message', event => {
-  const { id, result, error, progress, updateProgress } = event.data;
+  const { id, result, error, progress, updateProgress, accountExpired } = event.data;
+  if (accountExpired) {
+    window.dispatchEvent(new Event('pixbuddy-account-expired'));
+    return;
+  }
   if (updateProgress) { window.dispatchEvent(new CustomEvent('studio-update-progress', { detail: updateProgress })); return; }
   if (progress) { window.dispatchEvent(new CustomEvent('studio-package-progress', { detail: progress })); return; }
   const request = pending.get(id);
@@ -26,7 +31,7 @@ function request<T>(command: string, payload: object = {}): Promise<T> {
     bridge!.postMessage({ id, command, ...payload });
     if (!command.startsWith('capture-') && !command.startsWith('package-') && !command.startsWith('updates-')) window.setTimeout(() => {
       if (pending.delete(id)) reject(new Error(command === 'video-finish' ? '处理视频超时，请重试。' : '设备操作超时，请检查连接后重试。'));
-    }, command === 'video-finish' ? 360000 : 60000);
+    }, command === 'online-wallpaper-download' ? 900000 : command === 'video-finish' ? 360000 : 60000);
   });
 }
 export interface OrientationUse { Serial: string; Portrait: boolean; ThemeId: string; UsedAt: number }
@@ -147,3 +152,25 @@ export type CraftSettings = Record<string, boolean | string | number>;
 export const craftSettings = (pluginId: string) => request<CraftSettings>('craft-settings', { pluginId });
 export const configureCraft = (pluginId: string, settings: CraftSettings) => request<boolean>('craft-configure', { pluginId, settings });
 export const applyCraft = (pluginId: string, serial: string) => request<boolean>('craft-apply', { pluginId, serial });
+
+export const listOnlineWallpapers = () => request<{ id: string; name: string; type: '壁纸' | '视频'; resourceVersion?: string | null; thumbnailUrl?: string | null; hot: number; added: number }[] | null>('online-wallpapers');
+export const downloadOnlineWallpaper = (resourceId: string) =>
+  request<{ resourceId: string; resourceVersion?: string | null; name: string; width: number; height: number; hash: string; imageUrl: string } | import('../data/themes').ThemeItem>('online-wallpaper-download', { resourceId, engineVersion: CLIENT_ENGINE_VERSION });
+
+export const listOnlineTemplates = () => request<{ id: string; name: string; version: string; thumbnailUrl?: string | null; hot: number; added: number }[] | null>('online-templates');
+export const downloadOnlineTemplate = (resourceId: string, engineVersion: string) =>
+  request<{ resourceId: string; version: string; manifest: import('../types/editor').EditorThemeProject }>(
+    'online-template-download', { resourceId, engineVersion });
+
+export const readBuiltinResources = () => request<{
+  id: string; name: string; kind: 'image' | 'video' | 'template'; version: string;
+  mediaUrl?: string; thumbnailUrl?: string; width?: number; height?: number; durationSec?: number;
+  manifest?: import('../types/editor').EditorThemeProject;
+}[]>('builtin-resources');
+
+export type PixBuddyAccountUser = { id: string; email: string; displayName: string };
+export const loginPixBuddyAccount = (email: string, password: string) =>
+  request<PixBuddyAccountUser | null>('pixbuddy-login', { email, password });
+export const logoutPixBuddyAccount = () => request<boolean | null>('pixbuddy-logout');
+
+export const loadOnlineArtwork = (url: string) => request<string | null>('online-artwork', { url });

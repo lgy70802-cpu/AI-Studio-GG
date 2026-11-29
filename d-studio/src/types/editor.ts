@@ -5,12 +5,29 @@ export const CLIENT_ENGINE_VERSION = '2.4.1';
 
 export type AnchorPoint = 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
 
-export type ClockStyleKind = 'digital' | 'flip' | 'minimal' | 'analog';
+export type ClockStyleKind =
+  | 'digital'
+  | 'flip'
+  | 'minimal'
+  | 'analog'
+  | 'roller'
+  | 'segment'
+  | 'flip-dark'
+  | 'flip-light'
+  | 'split-card';
 export type ClockPartKind = 'hms' | 'hm' | 'hour' | 'minute' | 'second';
 export type ClockDialKind = 'tick' | 'dot' | 'num' | 'roman' | 'bare';
 export type ClockHandsKind = 'line' | 'round' | 'taper';
 
-export type DatePartKind = 'full' | 'ymd' | 'weekday' | 'ampm';
+export type DatePartKind =
+  | 'full'
+  | 'ymd'
+  | 'year'
+  | 'month'
+  | 'day'
+  | 'weekday'
+  | 'lunar'
+  | 'ampm';
 
 export type TextEffectKind = '' | 'glow' | 'shadow' | 'outline' | 'gradient';
 
@@ -113,6 +130,7 @@ export interface ClockElement extends EditorElementBase {
   kind: 'clock';
   style: ClockStyleKind;
   part?: ClockPartKind;
+  format?: string;
   dial?: ClockDialKind;
   hands?: ClockHandsKind;
   ring?: boolean;
@@ -126,6 +144,7 @@ export interface DateElement extends EditorElementBase {
   kind: 'date';
   fmt: 0 | 1 | 2 | 3;
   part?: DatePartKind;
+  format?: string;
 }
 
 export interface TextElement extends EditorElementBase {

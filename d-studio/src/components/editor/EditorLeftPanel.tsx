@@ -40,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 import { ThemeItem } from '../../data/themes';
+import { CREATIVE_TIME_DATE_PRESETS, type TimeDatePresetCategory } from '../../data/timeDatePresets';
 import {
   AssetCategoryFilter,
   BUILTIN_ASSET_PRESETS,
@@ -206,6 +207,7 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
 
   // Time tab state
   const [timeUse24, setTimeUse24] = useState(true);
+  const [timePresetCategory, setTimePresetCategory] = useState<TimeDatePresetCategory>('time-date');
   const [timeShowSec, setTimeShowSec] = useState(false);
 
   // Widgets & Plugins search
@@ -1481,47 +1483,124 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
               <div className="mb-2 text-[11px] font-bold tracking-wider text-[#6B6880]">
                 独立拆分时间元素
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
                 {[
                   {
-                    label: '小时 (HH)',
-                    preview: () => makeElement('clock', { part: 'hour', h24: timeUse24, size: 42 }),
-                    build: () => makeElement('clock', { part: 'hour', h24: timeUse24, size: 34 }),
+                    label: '年',
+                    preview: () => makeElement('date', { part: 'year', format: 'yr-4', size: 38 }),
+                    build: () => makeElement('date', { part: 'year', format: 'yr-4', size: 16 }),
                   },
                   {
-                    label: '分钟 (MM)',
-                    preview: () => makeElement('clock', { part: 'minute', h24: timeUse24, size: 42 }),
-                    build: () => makeElement('clock', { part: 'minute', h24: timeUse24, size: 34 }),
+                    label: '月',
+                    preview: () => makeElement('date', { part: 'month', format: 'mo-2', size: 42 }),
+                    build: () => makeElement('date', { part: 'month', format: 'mo-2', size: 16 }),
                   },
                   {
-                    label: '秒钟 (SS)',
-                    preview: () => makeElement('clock', { part: 'second', h24: timeUse24, size: 40, color: '#38BDF8' }),
-                    build: () => makeElement('clock', { part: 'second', h24: timeUse24, size: 22 }),
+                    label: '日',
+                    preview: () => makeElement('date', { part: 'day', format: 'dy-2', size: 42 }),
+                    build: () => makeElement('date', { part: 'day', format: 'dy-2', size: 16 }),
                   },
                   {
-                    label: '时分组合',
-                    preview: () => makeElement('clock', { part: 'hm', h24: timeUse24, sec: false, size: 32 }),
-                    build: () => makeElement('clock', { part: 'hm', h24: timeUse24, sec: false, size: 36 }),
+                    label: '时',
+                    preview: () =>
+                      makeElement('clock', {
+                        part: 'hour',
+                        h24: timeUse24,
+                        format: timeUse24 ? 'hr-24-pad' : 'hr-12-unpad',
+                        size: 44,
+                      }),
+                    build: () =>
+                      makeElement('clock', {
+                        part: 'hour',
+                        h24: timeUse24,
+                        format: timeUse24 ? 'hr-24-pad' : 'hr-12-unpad',
+                        size: 34,
+                      }),
                   },
                   {
-                    label: '时分秒组合',
-                    preview: () => makeElement('clock', { part: 'hms', h24: timeUse24, sec: true, size: 26 }),
-                    build: () => makeElement('clock', { part: 'hms', h24: timeUse24, sec: true, size: 32 }),
+                    label: '分',
+                    preview: () => makeElement('clock', { part: 'minute', format: 'min-pad', size: 44 }),
+                    build: () => makeElement('clock', { part: 'minute', format: 'min-pad', size: 34 }),
                   },
                   {
-                    label: '年月日',
-                    preview: () => makeElement('date', { part: 'ymd', fmt: 2, size: 17 }),
-                    build: () => makeElement('date', { part: 'ymd', fmt: 2, size: 10 }),
+                    label: '秒',
+                    preview: () =>
+                      makeElement('clock', { part: 'second', format: 'sec-pad', size: 44, color: '#38BDF8' }),
+                    build: () => makeElement('clock', { part: 'second', format: 'sec-pad', size: 22 }),
                   },
                   {
                     label: '星期',
-                    preview: () => makeElement('date', { part: 'weekday', fmt: 0, size: 22 }),
-                    build: () => makeElement('date', { part: 'weekday', fmt: 0, size: 9 }),
+                    preview: () => makeElement('date', { part: 'weekday', format: 'wk-cn-long', fmt: 0, size: 28 }),
+                    build: () => makeElement('date', { part: 'weekday', format: 'wk-cn-long', fmt: 0, size: 10 }),
                   },
                   {
-                    label: 'AM / PM',
-                    preview: () => makeElement('date', { part: 'ampm', size: 24, color: '#A78BFA' }),
-                    build: () => makeElement('date', { part: 'ampm', size: 9 }),
+                    label: '农历',
+                    preview: () => makeElement('date', { part: 'lunar', format: 'lunar-md', size: 24 }),
+                    build: () => makeElement('date', { part: 'lunar', format: 'lunar-md', size: 10 }),
+                  },
+                  {
+                    label: 'AM/PM',
+                    preview: () =>
+                      makeElement('date', { part: 'ampm', format: 'ap-upper', size: 32, color: '#A78BFA' }),
+                    build: () => makeElement('date', { part: 'ampm', format: 'ap-upper', size: 10 }),
+                  },
+                  {
+                    label: '-',
+                    preview: () => makeElement('text', { text: '-', size: 46, weight: 700 }),
+                    build: () => makeElement('text', { text: '-', size: 22, weight: 600 }),
+                  },
+                  {
+                    label: ':',
+                    preview: () => makeElement('text', { text: ':', size: 46, weight: 700 }),
+                    build: () => makeElement('text', { text: ':', size: 22, weight: 600 }),
+                  },
+                  {
+                    label: '·',
+                    preview: () => makeElement('text', { text: '·', size: 50, weight: 700 }),
+                    build: () => makeElement('text', { text: '·', size: 24, weight: 700 }),
+                  },
+                  {
+                    label: '时分秒',
+                    preview: () =>
+                      makeElement('clock', {
+                        part: 'hms',
+                        h24: timeUse24,
+                        sec: true,
+                        format: timeUse24 ? 'hms-24-colon' : 'hms-12-colon',
+                        size: 22,
+                      }),
+                    build: () =>
+                      makeElement('clock', {
+                        part: 'hms',
+                        h24: timeUse24,
+                        sec: true,
+                        format: timeUse24 ? 'hms-24-colon' : 'hms-12-colon',
+                        size: 30,
+                      }),
+                  },
+                  {
+                    label: '时分',
+                    preview: () =>
+                      makeElement('clock', {
+                        part: 'hm',
+                        h24: timeUse24,
+                        sec: false,
+                        format: timeUse24 ? 'hm-24-colon' : 'hm-12-colon',
+                        size: 28,
+                      }),
+                    build: () =>
+                      makeElement('clock', {
+                        part: 'hm',
+                        h24: timeUse24,
+                        sec: false,
+                        format: timeUse24 ? 'hm-24-colon' : 'hm-12-colon',
+                        size: 34,
+                      }),
+                  },
+                  {
+                    label: '年月日',
+                    preview: () => makeElement('date', { part: 'ymd', fmt: 2, format: 'ymd-dash', size: 19 }),
+                    build: () => makeElement('date', { part: 'ymd', fmt: 2, format: 'ymd-dash', size: 10 }),
                   },
                 ].map((item) => (
                   <button
@@ -1530,18 +1609,18 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
                     onClick={() => onInsertElements([item.build()], item.label)}
                     className="group overflow-hidden rounded-xl border border-[#E6E4F2] bg-white text-left transition-all hover:border-[#5E45F8] hover:shadow-[0_6px_16px_rgba(94,69,248,0.12)]"
                   >
-                    <div className="h-12 w-full overflow-hidden bg-[#100D20]">
+                    <div className="h-10 w-full overflow-hidden bg-[#100D20]">
                       {renderElementPreviewThumb(
                         [item.preview()],
                         { kind: 'style', style: 'ink', dim: 0, blur: 0, fit: 'cover' },
-                        [400, 180],
+                        [240, 120],
                         false,
                         true
                       )}
                     </div>
-                    <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold text-[#1A172B]">
+                    <div className="flex items-center justify-between px-1.5 py-1 text-[10.5px] font-semibold text-[#1A172B]">
                       <span className="truncate">{item.label}</span>
-                      <Plus className="h-3 w-3 shrink-0 text-[#5E45F8]" />
+                      <Plus className="h-2.5 w-2.5 shrink-0 text-[#5E45F8]" />
                     </div>
                   </button>
                 ))}
@@ -1554,10 +1633,54 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { label: '电子数字钟', style: 'digital' as const, font: 'tech' },
-                  { label: '机械翻页钟', style: 'flip' as const, font: '' },
-                  { label: '极简细体钟', style: 'minimal' as const, font: '' },
-                  { label: '模拟指针表盘', style: 'analog' as const, font: '' },
+                  {
+                    label: '滚轮数字钟',
+                    style: 'roller' as const,
+                    font: '',
+                    defaultSec: true,
+                    thumbSize: 23,
+                    canvasSize: isPortrait ? 16 : 26,
+                  },
+                  {
+                    label: '七段数码管',
+                    style: 'segment' as const,
+                    font: '',
+                    defaultSec: true,
+                    thumbSize: 22,
+                    canvasSize: isPortrait ? 16 : 26,
+                  },
+                  {
+                    label: '大字翻页黑卡',
+                    style: 'flip-dark' as const,
+                    font: '',
+                    defaultSec: true,
+                    thumbSize: 21,
+                    canvasSize: isPortrait ? 15 : 24,
+                  },
+                  {
+                    label: '白卡双位胶囊',
+                    style: 'flip-light' as const,
+                    font: '',
+                    defaultSec: true,
+                    thumbSize: 22,
+                    canvasSize: isPortrait ? 15 : 25,
+                  },
+                  {
+                    label: '双色日历牌钟',
+                    style: 'split-card' as const,
+                    font: '',
+                    defaultSec: false,
+                    thumbSize: 24,
+                    canvasSize: isPortrait ? 17 : 26,
+                  },
+                  {
+                    label: '模拟指针表盘',
+                    style: 'analog' as const,
+                    font: '',
+                    defaultSec: true,
+                    thumbSize: 54,
+                    canvasSize: isPortrait ? 28 : 34,
+                  },
                 ].map((preset) => (
                   <button
                     key={preset.label}
@@ -1569,8 +1692,8 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
                             style: preset.style,
                             font: preset.font,
                             h24: timeUse24,
-                            sec: timeShowSec || preset.style === 'analog',
-                            size: isPortrait ? 28 : 34,
+                            sec: preset.defaultSec || timeShowSec,
+                            size: preset.canvasSize,
                           }),
                         ],
                         preset.label
@@ -1585,8 +1708,8 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
                             style: preset.style,
                             font: preset.font,
                             h24: timeUse24,
-                            sec: timeShowSec || preset.style === 'analog',
-                            size: preset.style === 'analog' ? 54 : 34,
+                            sec: preset.defaultSec,
+                            size: preset.thumbSize,
                           }),
                         ],
                         { kind: 'style', style: 'ink', dim: 0, blur: 0, fit: 'cover' },
@@ -1603,6 +1726,43 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === 'time' && (
+          <section aria-label="创意时间日期预设" className="space-y-2">
+            <label className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#6B6880]">
+              创意时间日期预设
+              <select
+                aria-label="预设分类"
+                value={timePresetCategory}
+                onChange={(event) => setTimePresetCategory(event.target.value as TimeDatePresetCategory)}
+                className="rounded-lg border border-[#E6E4F2] bg-white px-2 py-1"
+              >
+                <option value="time-date">时间＋日期</option>
+                <option value="time-only">时间</option>
+                <option value="date-only">日期</option>
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {CREATIVE_TIME_DATE_PRESETS.filter(preset => preset.category === timePresetCategory).map(preset => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onInsertElements(preset.build(isPortrait, timeUse24, timeShowSec), preset.label)}
+                  className="overflow-hidden rounded-xl border border-[#E6E4F2] bg-white text-left hover:border-[#5E45F8]"
+                >
+                  <div className="h-16 overflow-hidden bg-[#100D20]">
+                    {renderElementPreviewThumb(
+                      preset.buildPreview(timeUse24, timeShowSec),
+                      preset.previewBg ?? { kind: 'style', style: 'ink', dim: 0, blur: 0, fit: 'cover' },
+                      [380, 220]
+                    )}
+                  </div>
+                  <div className="truncate px-2 py-1.5 text-[11px] font-bold text-[#1A172B]">{preset.label}</div>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* 7. MOTION PANEL (Live Motion Stage Cards) */}
@@ -2020,9 +2180,31 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
             el.kind === 'clock'
               ? el.style === 'analog'
                 ? '指针表盘'
-                : '数字时钟'
+                : el.part === 'hour'
+                  ? '小时'
+                  : el.part === 'minute'
+                    ? '分钟'
+                    : el.part === 'second'
+                      ? '秒钟'
+                      : el.part === 'hm'
+                        ? '时分'
+                        : '时分秒'
               : el.kind === 'date'
-                ? '日期模块'
+                ? el.part === 'year'
+                  ? '年'
+                  : el.part === 'month'
+                    ? '月'
+                    : el.part === 'day'
+                      ? '日'
+                      : el.part === 'weekday'
+                        ? '星期'
+                        : el.part === 'lunar'
+                          ? '农历'
+                          : el.part === 'ampm'
+                            ? 'AM/PM'
+                            : el.part === 'ymd'
+                              ? '年月日'
+                              : '日期模块'
                 : el.kind === 'text'
                   ? el.text.slice(0, 12) || '文字'
                   : el.kind === 'image'

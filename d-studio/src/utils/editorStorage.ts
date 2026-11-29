@@ -1,4 +1,4 @@
-import { EditorElement } from '../types/editor';
+import { ClockStyleKind, EditorElement } from '../types/editor';
 import { genEditorId } from '../data/editorCatalog';
 
 const CLIPBOARD_STORAGE_KEY = 'd92-te-clipboard-v1';
@@ -43,7 +43,7 @@ export interface StyleClipboardPayload {
   };
   accentColor?: string;
   bgOpacity?: number;
-  style?: 'digital' | 'flip' | 'minimal' | 'analog';
+  style?: ClockStyleKind;
   dial?: 'tick' | 'dot' | 'num' | 'roman' | 'bare';
   hands?: 'line' | 'round' | 'taper';
   ring?: boolean;

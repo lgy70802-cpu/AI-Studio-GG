@@ -224,6 +224,8 @@ public sealed partial class StudioWindow
     static bool ThemeHasMotion(JsonNode? node) => node switch
     {
         JsonObject obj => obj["kind"]?.GetValue<string>() is "video" or "motion" ||
+            (obj["kind"]?.GetValue<string>() == "clock" &&
+                obj["style"]?.GetValue<string>() is "flip" or "roller" or "flip-dark" or "flip-light") ||
             obj["capabilityKey"]?.GetValue<string>() is "desktop-aquarium" or "campfire" or "cyber-pet" || obj.Any(p => ThemeHasMotion(p.Value)),
         JsonArray array => array.Any(ThemeHasMotion),
         _ => false

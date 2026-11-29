@@ -1,0 +1,6 @@
+{
+  "name": "D92 Studio 资源管理后台",
+  "description": "D92 Studio 在线资源管理系统 V1.0 — 支持模板包协议校验、分片上传、版本回滚与 Windows 客户端目录同步。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -3770,7 +3770,7 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
                           moved: false,
                         };
                       }}
-                      className={`pointer-events-auto absolute border border-[#5E45F8] bg-white shadow ${item.cls}`}
+                      className={`pointer-events-auto touch-none absolute border border-[#5E45F8] bg-white shadow after:absolute after:-inset-1.5 after:content-[''] ${item.cls}`}
                     />
                   ))}
                   {singleSelected && !singleSelectedLocked && (
@@ -3792,7 +3792,7 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
                         };
                       }}
                       title="拖拽旋转 (按住 Shift 每 15° 吸附)"
-                      className="pointer-events-auto absolute -bottom-7 left-1/2 flex h-5 w-5 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border border-[#5E45F8] bg-white text-[#5E45F8] shadow"
+                      className="pointer-events-auto touch-none absolute -bottom-7 left-1/2 flex h-5 w-5 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border border-[#5E45F8] bg-white text-[#5E45F8] shadow after:absolute after:-inset-1.5 after:content-['']"
                     >
                       <RotateCw className="h-3 w-3" />
                     </div>
@@ -3838,7 +3838,7 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
                               moved: false,
                             };
                           }}
-                          className={`pointer-events-auto absolute h-2.5 w-2.5 rounded-xs border border-[#5E45F8] bg-white shadow ${corner.cls}`}
+                          className={`pointer-events-auto touch-none absolute h-2.5 w-2.5 rounded-xs border border-[#5E45F8] bg-white shadow after:absolute after:-inset-1.5 after:content-[''] ${corner.cls}`}
                         />
                       ))}
 

@@ -53,6 +53,7 @@ interface LibraryManagerViewProps {
 
 const SOURCE_LABELS: Record<ThemeSource, string> = {
   official: '在线已下载',
+  builtin: '安装包内置',
   custom: '创作自制',
   local: '本地导入',
 };
@@ -389,6 +390,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                 [
                   { id: 'all', label: '全部来源' },
                   { id: 'official', label: '在线已下载' },
+                  { id: 'builtin', label: '安装包内置' },
                   { id: 'custom', label: '创作自制' },
                   { id: 'local', label: '本地导入' },
                 ] as const

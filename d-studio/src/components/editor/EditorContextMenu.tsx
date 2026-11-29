@@ -52,6 +52,7 @@ import {
   TextElement,
   VideoElement,
 } from '../../types/editor';
+import { getDateFormatOptions, getDefaultDateFormat } from '../../utils/dateTimeFormats';
 import { isElementHidden } from './EditorArtworkRenderer';
 import type { InspectorAlignMode } from './EditorInspector';
 
@@ -1087,7 +1088,12 @@ export const EditorContextMenu: React.FC<EditorContextMenuProps> = ({
                       {(
                         [
                           { style: 'digital', label: '数字时钟' },
-                          { style: 'flip', label: '翻页机械' },
+                          { style: 'roller', label: '滚轮数字钟' },
+                          { style: 'segment', label: '七段数码管' },
+                          { style: 'flip-dark', label: '大字翻页黑卡' },
+                          { style: 'flip-light', label: '白卡双位胶囊' },
+                          { style: 'split-card', label: '双色日历牌钟' },
+                          { style: 'flip', label: '经典翻页钟' },
                           { style: 'minimal', label: '极简细线' },
                           { style: 'analog', label: '模拟指针' },
                         ] as { style: ClockStyleKind; label: string }[]
@@ -1118,6 +1124,8 @@ export const EditorContextMenu: React.FC<EditorContextMenuProps> = ({
 
               {singleSelected.kind === 'date' && (() => {
                 const dt = singleSelected as DateElement;
+                const formatOptions = getDateFormatOptions(dt.part);
+                const activeFormat = getDefaultDateFormat(dt);
                 return (
                   <>
                     <SubmenuTrigger
@@ -1126,33 +1134,26 @@ export const EditorContextMenu: React.FC<EditorContextMenuProps> = ({
                       onOpen={(id) => setActiveSubmenu(id || null)}
                       onScheduleClose={scheduleSubClose}
                       onCancelClose={cancelSubClose}
-                      triggerLabel="切换日期格式"
+                      triggerLabel="切换显示格式"
                       triggerIcon={<Clock className="h-3.5 w-3.5" />}
-                      widthCls="w-48"
+                      widthCls="w-52 max-h-64 overflow-y-auto"
                     >
-                      {(
-                        [
-                          { fmt: 0, label: '中文日期 (10月30日 周五)' },
-                          { fmt: 1, label: '英文完整 (FRIDAY · OCT 30)' },
-                          { fmt: 2, label: '数字标准 (2026-10-30)' },
-                          { fmt: 3, label: '极简短格式 (10.30 FRI)' },
-                        ] as { fmt: 0 | 1 | 2 | 3; label: string }[]
-                      ).map((opt) => (
+                      {formatOptions.map((opt) => (
                         <button
-                          key={opt.fmt}
+                          key={opt.id}
                           type="button"
                           onClick={() =>
                             runAndClose(() =>
                               onMutateSingle(
-                                (el) => ({ ...el, fmt: opt.fmt } as DateElement),
-                                `已切换日期格式：${opt.label}`
+                                (el) => ({ ...el, format: opt.id } as DateElement),
+                                `已切换格式：${opt.label}`
                               )
                             )
                           }
                           className={SUB_ITEM_CLS}
                         >
                           <span className="truncate">{opt.label}</span>
-                          {dt.fmt === opt.fmt && (
+                          {activeFormat === opt.id && (
                             <Check className="h-3.5 w-3.5 shrink-0 text-[#5E45F8]" />
                           )}
                         </button>

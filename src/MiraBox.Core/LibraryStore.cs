@@ -4,7 +4,7 @@ namespace MiraBox.Core;
 public sealed record LibraryEntry(Resource Resource, string Type = "壁纸", string Category = "", string Subcategory = "",
     bool Favorite = false, bool Downloaded = false, bool Created = false, string? MediaFile = null,
     long Bytes = 0, DateTimeOffset Added = default, int Uses = 0, bool Online=false, int Hot=0,
-    TimeSpan? Duration = null, string? ThumbnailFile = null, string? MediaUrl = null, string? CaptureKind = null);
+    TimeSpan? Duration = null, string? ThumbnailFile = null, string? MediaUrl = null, string? CaptureKind = null, string? OnlineVersion = null, string? OnlineThumbnail = null);
 public sealed record VideoMetadata(Size Dimensions, TimeSpan Duration, byte[] Thumbnail);
 public static class VideoImportLimits
 {

@@ -44,71 +44,77 @@ public sealed partial class StudioWindow
             if (command == "video-cancel") return true;
             if (command != "video-finish" || new FileInfo(upload.Path).Length != upload.Expected)
                 throw new InvalidDataException("视频数据不完整，请重新导入。");
-            var temporary = upload.Path + upload.Extension;
-            var converted = upload.Path + ".converted.mp4";
-            var sourcePath = temporary;
-            var outputExtension = upload.Extension;
-            File.Move(upload.Path, temporary);
-            processingVideos.Add(upload.Path);
-            try
-            {
-                await videoProcessing.WaitAsync(shutdown.Token);
-                VideoMetadata metadata;
-                try
-                {
-                    var probe = new WindowsVideoProbe();
-                    var needsConversion = await VideoCompatibilityConverter.IsHevcAsync(temporary, shutdown.Token);
-                    VideoMetadata? nativeMetadata = null;
-                    if (!needsConversion)
-                    {
-                        try { nativeMetadata = await probe.ProbeAsync(temporary); }
-                        catch (Exception error) when (error.HResult == unchecked((int)0xC00D109B) ||
-                            error is System.Runtime.InteropServices.COMException or InvalidDataException or TimeoutException or NotSupportedException)
-                        {
-                            Log(new { at = DateTimeOffset.Now, eventType = "video-import-compatibility", code = error.HResult.ToString("X8") });
-                        }
-                    }
-                    if (nativeMetadata == null)
-                    {
-                        await VideoCompatibilityConverter.ConvertAsync(sourcePath, converted, shutdown.Token);
-                        sourcePath = converted;
-                        outputExtension = ".mp4";
-                    }
-                    metadata = nativeMetadata ?? await probe.ProbeAsync(sourcePath);
-                }
-                finally { videoProcessing.Release(); }
-                if (metadata.Duration <= TimeSpan.Zero) throw new InvalidDataException("视频时长无效。");
-                string hash;
-                using (var source = File.OpenRead(temporary))
-                    hash = Convert.ToHexString(await SHA256.HashDataAsync(source)).ToLowerInvariant();
-                var media = hash + (sourcePath == converted ? ".compatible" : "") + outputExtension;
-                var thumbnail = hash + ".video.jpg";
-                if (!File.Exists(Path.Combine(library.MediaRoot, media))) File.Move(sourcePath, Path.Combine(library.MediaRoot, media));
-                File.WriteAllBytes(Path.Combine(library.MediaRoot, thumbnail), metadata.Thumbnail);
-                var now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
-                return new {
-                    id = "video-" + Guid.NewGuid().ToString("N"), name = Path.GetFileNameWithoutExtension(upload.Name),
-                    displayName = Path.GetFileNameWithoutExtension(upload.Name), category = "视频", source = "local", inLibrary = true,
-                    imageUrl = "https://media.studio.local/" + thumbnail, thumbnailUrl = "https://media.studio.local/" + thumbnail,
-                    videoUrl = "https://media.studio.local/" + media, durationSeconds = metadata.Duration.TotalSeconds,
-                    sourceWidth = metadata.Dimensions.Width, sourceHeight = metadata.Dimensions.Height,
-                    resolution = metadata.Dimensions.Width + " × " + metadata.Dimensions.Height,
-                    orientation = metadata.Dimensions.Width >= metadata.Dimensions.Height ? "landscape" : "portrait",
-                    contentHash = hash, author = "本地导入", clockStyle = "none", desktopStatic = true,
-                    downloads = "本地导入", downloadCount = 0, publishedAt = now, addedAt = now, lastUsedAt = now,
-                    releasedLabel = "刚刚导入", addedLabel = "刚刚导入", useCount = 0, durationMinutes = 30,
-                    inPlaylist = false, isFavorite = false, isRecent = true, accentHex = "#5E45F8"
-                };
-            }
-            finally
-            {
-                processingVideos.Remove(upload.Path);
-                File.Delete(temporary);
-                File.Delete(converted);
-            }
+            return await ProcessStudioVideo(upload.Path, upload.Name, upload.Extension);
         }
         finally { if (File.Exists(upload.Path)) File.Delete(upload.Path); }
     }
+    async Task<object> ProcessStudioVideo(string path, string name, string extension, string? resourceId = null, string? resourceVersion = null)
+    {
+        var temporary = path + extension;
+        var converted = path + ".converted.mp4";
+        var sourcePath = temporary;
+        var outputExtension = extension;
+        File.Move(path, temporary);
+        processingVideos.Add(path);
+        try
+        {
+            await videoProcessing.WaitAsync(shutdown.Token);
+            VideoMetadata metadata;
+            try
+            {
+                var probe = new WindowsVideoProbe();
+                var needsConversion = await VideoCompatibilityConverter.IsHevcAsync(temporary, shutdown.Token);
+                VideoMetadata? nativeMetadata = null;
+                if (!needsConversion)
+                {
+                    try { nativeMetadata = await probe.ProbeAsync(temporary); }
+                    catch (Exception error) when (error.HResult == unchecked((int)0xC00D109B) ||
+                        error is System.Runtime.InteropServices.COMException or InvalidDataException or TimeoutException or NotSupportedException)
+                    {
+                        Log(new { at = DateTimeOffset.Now, eventType = "video-import-compatibility", code = error.HResult.ToString("X8") });
+                    }
+                }
+                if (nativeMetadata == null)
+                {
+                    await VideoCompatibilityConverter.ConvertAsync(sourcePath, converted, shutdown.Token);
+                    sourcePath = converted;
+                    outputExtension = ".mp4";
+                }
+                metadata = nativeMetadata ?? await probe.ProbeAsync(sourcePath);
+            }
+            finally { videoProcessing.Release(); }
+            if (metadata.Duration <= TimeSpan.Zero) throw new InvalidDataException("视频时长无效。");
+            string hash;
+            using (var source = File.OpenRead(temporary))
+                hash = Convert.ToHexString(await SHA256.HashDataAsync(source)).ToLowerInvariant();
+            var media = hash + (sourcePath == converted ? ".compatible" : "") + outputExtension;
+            var thumbnail = hash + ".video.jpg";
+            if (!File.Exists(Path.Combine(library.MediaRoot, media))) File.Move(sourcePath, Path.Combine(library.MediaRoot, media));
+            File.WriteAllBytes(Path.Combine(library.MediaRoot, thumbnail), metadata.Thumbnail);
+            var now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            return new {
+                id = "video-" + Guid.NewGuid().ToString("N"), name = Path.GetFileNameWithoutExtension(name),
+                displayName = Path.GetFileNameWithoutExtension(name), category = "视频", source = resourceId is null ? "local" : "official", inLibrary = true,
+                    onlineResourceId = resourceId, onlineResourceVersion = resourceVersion,
+                imageUrl = "https://media.studio.local/" + thumbnail, thumbnailUrl = "https://media.studio.local/" + thumbnail,
+                videoUrl = "https://media.studio.local/" + media, durationSeconds = metadata.Duration.TotalSeconds,
+                sourceWidth = metadata.Dimensions.Width, sourceHeight = metadata.Dimensions.Height,
+                resolution = metadata.Dimensions.Width + " × " + metadata.Dimensions.Height,
+                orientation = metadata.Dimensions.Width >= metadata.Dimensions.Height ? "landscape" : "portrait",
+                contentHash = hash, author = "本地导入", clockStyle = "none", desktopStatic = true,
+                downloads = "本地导入", downloadCount = 0, publishedAt = now, addedAt = now, lastUsedAt = now,
+                releasedLabel = "刚刚导入", addedLabel = "刚刚导入", useCount = 0, durationMinutes = 30,
+                inPlaylist = false, isFavorite = false, isRecent = true, accentHex = "#5E45F8"
+            };
+        }
+        finally
+        {
+            processingVideos.Remove(path);
+            File.Delete(temporary);
+            File.Delete(converted);
+        }
+    }
+
     string? PreviewData(SavedDevice device)
     {
         if (themePreviews.TryGetValue(device.Serial, out var themePreview)) return themePreview;

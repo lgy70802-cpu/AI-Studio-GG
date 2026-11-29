@@ -358,6 +358,30 @@ public sealed partial class StudioWindow : Window
         if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var origin) || origin.Host != "studio.local") return;
         using (var control = JsonDocument.Parse(args.WebMessageAsJson))
         {
+            if (control.RootElement.TryGetProperty("command", out var account) &&
+                account.GetString() is "pixbuddy-login" or "pixbuddy-logout")
+            {
+                var accountId = control.RootElement.GetProperty("id").GetString();
+                try { Reply(new { id = accountId, result = await PixBuddyAccountCommand(account.GetString()!, control.RootElement) }); }
+                catch (Exception ex) { Reply(new { id = accountId, error = ex.Message }); }
+                return;
+            }
+            if (control.RootElement.TryGetProperty("command", out var online) &&
+                online.GetString() is "online-wallpapers" or "online-wallpaper-download" or "online-templates" or "online-template-download" or "online-artwork")
+            {
+                var onlineId = control.RootElement.GetProperty("id").GetString();
+                try
+                {
+                    var command = online.GetString()!;
+                    var result = command == "online-artwork" ? await OnlineArtwork(control.RootElement) :
+                        command.StartsWith("online-template", StringComparison.Ordinal)
+                        ? await OnlineTemplateCommand(command, control.RootElement)
+                        : await OnlineWallpaperCommand(command, control.RootElement);
+                    Reply(new { id = onlineId, result });
+                }
+                catch (Exception ex) { Reply(new { id = onlineId, error = ex.Message }); }
+                return;
+            }
             if (control.RootElement.TryGetProperty("command", out var capture) && capture.GetString() is "capture-shot" or "capture-record")
             {
                 var captureId = control.RootElement.GetProperty("id").GetString();
@@ -521,6 +545,7 @@ public sealed partial class StudioWindow : Window
                     ? await Task.Run(() => new CraftPluginStore(Path.Combine(dataRoot, "Plugins")).Import(picker.FolderName, DateTimeOffset.UtcNow))
                     : null;
             }
+            else if (command == "builtin-resources") result = await ReadBuiltinResources();
             else if (command == "library-load")
             {
                 librarySnapshot = library.Load();

@@ -176,7 +176,9 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
 
   const [applying, setApplying] = useState(false);
   const isPlaying = (themeId: string) =>
-    activeDevice.themeId === themeId && activeDevice.status !== '离线' && activeDevice.playing === true;
+    desktopMode
+      ? activeDevice.themeId === themeId && activeDevice.status !== '离线' && activeDevice.playing === true
+      : activeTheme.id === themeId;
   const matches = (name: string, author: string, group: string, installed: boolean, playing: boolean) =>
     (category === '全部' || category === group) &&
     (status === '全部' || (status === '已启用' && playing) ||

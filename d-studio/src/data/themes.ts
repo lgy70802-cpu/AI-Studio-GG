@@ -15,11 +15,13 @@ export type NavSection =
 export type ScreenOrientation = 'landscape' | 'portrait';
 export type ContentCategory = '壁纸' | '主题' | '动态时钟' | '视频';
 
-export type ThemeSource = 'official' | 'custom' | 'local';
+export type ThemeSource = 'official' | 'custom' | 'local' | 'builtin';
 
 export interface ThemeItem {
   deletedAt?: number;
   contentHash?: string;
+  onlineResourceId?: string;
+  onlineResourceVersion?: string;
   thumbnailUrl?: string;
   videoUrl?: string;
   durationSeconds?: number;
@@ -656,123 +658,6 @@ export const INITIAL_SCHEDULES: ScheduleRule[] = [
 ];
 
 export const INITIAL_PLUGINS: PluginItem[] = [
-  {
-    id: 'plg-clock',
-    name: '高精度桌面时钟挂件',
-    description: '支持毫秒/秒级同步与星期日期显示，在任意静态壁纸上轻量化悬浮当前时间。',
-    category: '时间组件',
-    version: 'v2.4.0',
-    author: 'Studio 官方',
-    supportedOrientations: ['landscape', 'portrait'],
-    installed: true,
-    enabled: true,
-    core: true,
-    config: {
-      position: 'top-left',
-      accentColor: '#5E45F8',
-      opacity: 76,
-      scale: 'standard',
-      showSeconds: true,
-      showDate: true,
-      use24Hour: true,
-    },
-  },
-  {
-    id: 'plg-telemetry',
-    name: '硬件性能监测条',
-    description: '实时采集主机 CPU / GPU 温度、核心负载与内存占用率并映射至副屏角落。',
-    category: '系统监控',
-    version: 'v1.8.2',
-    author: 'Studio 官方',
-    supportedOrientations: ['landscape', 'portrait'],
-    installed: true,
-    enabled: true,
-    config: {
-      position: 'top-right',
-      accentColor: '#38BDF8',
-      opacity: 78,
-      scale: 'standard',
-      showTemp: true,
-      showMemory: true,
-      refreshSeconds: 2,
-    },
-  },
-  {
-    id: 'plg-audio',
-    name: '桌面音频频谱律动',
-    description: '捕获桌面系统音频输出流，在副屏底部生成细腻的动态光波频谱与曲目胶囊。',
-    category: '媒体联动',
-    version: 'v1.5.0',
-    author: '声浪实验室',
-    supportedOrientations: ['landscape', 'portrait'],
-    installed: true,
-    enabled: false,
-    config: {
-      position: 'bottom-left',
-      accentColor: '#5E45F8',
-      opacity: 74,
-      scale: 'standard',
-      barCount: 20,
-      showTrackName: true,
-    },
-  },
-  {
-    id: 'plg-pomodoro',
-    name: '沉浸式番茄钟计时器',
-    description: '在副屏角落常驻 25 分钟专注倒计时与休息提醒，减少主屏切换干扰。',
-    category: '效率工具',
-    version: 'v1.3.4',
-    author: 'FocusLab',
-    supportedOrientations: ['landscape', 'portrait'],
-    installed: false,
-    enabled: false,
-    config: {
-      position: 'bottom-right',
-      accentColor: '#10B981',
-      opacity: 80,
-      scale: 'standard',
-      focusMinutes: 25,
-      breakMinutes: 5,
-    },
-  },
-  {
-    id: 'plg-weather',
-    name: '实时气象微胶囊',
-    description: '同步城市实时气温、天气状况与空气质量指数，为桌面环境提供轻量气象参考。',
-    category: '生活资讯',
-    version: 'v1.6.1',
-    author: 'Studio 官方',
-    supportedOrientations: ['landscape', 'portrait'],
-    installed: true,
-    enabled: false,
-    config: {
-      position: 'bottom-left',
-      accentColor: '#F59E0B',
-      opacity: 75,
-      scale: 'standard',
-      city: '上海',
-      showAqi: true,
-    },
-  },
-  {
-    id: 'plg-sticky',
-    name: '极简桌面备忘便签',
-    description: '在副屏指定区域展示自定义今日待办或桌面座右铭，随时保持重点清晰。',
-    category: '效率工具',
-    version: 'v1.2.0',
-    author: '效率工坊',
-    supportedOrientations: ['landscape', 'portrait'],
-    installed: false,
-    enabled: false,
-    config: {
-      position: 'bottom-right',
-      accentColor: '#EC4899',
-      opacity: 78,
-      scale: 'standard',
-      noteText: '完成 D92 视觉方案评审 · 19:00',
-    },
-  },
-
   {
     id: 'plg-craft-aquarium',
     name: '水族箱生态 (craft-aquarium)',

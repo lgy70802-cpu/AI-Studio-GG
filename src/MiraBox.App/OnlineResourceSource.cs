@@ -20,12 +20,18 @@ internal sealed class OnlineResourceSource(HttpClient client)
 
     sealed record Catalog(int Version, CatalogItem[] Items);
     sealed record CatalogItem(string Id, string Name, string Type, string? Category, string? Subcategory,
-        int Width, int Height, string Url, int Hot, DateTimeOffset Added);
+        int Width, int Height, string Url, int Hot, DateTimeOffset Added, string? ResourceVersion, string? ThumbnailUrl);
 
     public static Uri? ConfiguredCatalog()
     {
         var value = Environment.GetEnvironmentVariable(ConfigurationKey);
-        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            var configuration = Path.Combine(AppContext.BaseDirectory, "online-catalog-url.txt");
+            if (!File.Exists(configuration)) return null;
+            value = File.ReadAllText(configuration).Trim();
+            if (string.IsNullOrWhiteSpace(value)) return null;
+        }
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !Allowed(uri))
             throw new InvalidDataException("在线资源目录需要 HTTPS 地址。");
         return uri;
@@ -57,10 +63,15 @@ internal sealed class OnlineResourceSource(HttpClient client)
                 throw new InvalidDataException("在线资源目录包含无效或重复的资源。");
             entries.Add(new(new("online:" + item.Id, item.Name.Trim(), [new(item.Width, item.Height)], Local: false),
                 item.Type, item.Category ?? "", item.Subcategory ?? "", Added: item.Added,
-                Online: true, Hot: item.Hot, MediaUrl: media.AbsoluteUri));
+                Online: true, Hot: item.Hot, MediaUrl: media.AbsoluteUri, OnlineVersion: item.ResourceVersion,
+                OnlineThumbnail: ArtworkUrl(address, item.ThumbnailUrl) ?? (item.Type == "壁纸" && media.GetLeftPart(UriPartial.Authority) == address.GetLeftPart(UriPartial.Authority) ? media.AbsoluteUri : null)));
         }
         return entries.ToArray();
     }
+
+    internal static string? ArtworkUrl(Uri origin, string? path) =>
+        !string.IsNullOrWhiteSpace(path) && Uri.TryCreate(origin, path, out var url) && Allowed(url) &&
+        url.GetLeftPart(UriPartial.Authority) == origin.GetLeftPart(UriPartial.Authority) ? url.AbsoluteUri : null;
 
     public static string Extension(LibraryEntry entry) => Path.GetExtension(new Uri(entry.MediaUrl!).AbsolutePath);
 

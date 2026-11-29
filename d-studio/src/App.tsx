@@ -1,3 +1,6 @@
+import { OnlineMarketplace } from './components/OnlineMarketplace';
+import { PixBuddyAccount } from './components/PixBuddyAccount';
+import { loadBuiltinThemes } from './services/builtinResources';
 import { desktopMode, refreshCurrentMedia, scanDevices, outputImage, configureDevice, selectDesktopDevice, loadLibrary, saveLibrary, playlistCommand, readViewedPlaylists, applyMedia, devicePower, previewTheme as previewDesktopTheme, endThemePreview, enableSchedules, runSchedule, resetSchedule, ScheduleRuntime, OrientationUse } from './services/desktopBridge';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
@@ -263,11 +266,14 @@ export default function App() {
   const saveFailed = useRef(false);
   useEffect(() => {
     if (!desktopMode) return;
-    void loadLibrary().then(snapshot => {
+    void loadLibrary().then(async snapshot => {
       if (snapshot) {
         setThemes(snapshot.themes);
         setPlaylists(snapshot.playlists);
         setSchedules(snapshot.schedules);
+      } else {
+        const builtin = await loadBuiltinThemes();
+        if (builtin.length) setThemes(previous => [...builtin, ...previous]);
       }
       setLibraryReady(true);
     }).catch(error => setLibraryError('读取资源库失败：' + error.message));
@@ -530,6 +536,10 @@ export default function App() {
   const handleImportLocalThemes = useCallback((items: ThemeItem[]) => {
     const hashes = new Set(themes.filter(t => !t.deletedAt).map(t => t.contentHash).filter(Boolean));
     const unique = items.filter(item => {
+      if (item.onlineResourceId && item.onlineResourceVersion) {
+        return !themes.some(theme => !theme.deletedAt &&
+          theme.onlineResourceId === item.onlineResourceId && theme.onlineResourceVersion === item.onlineResourceVersion);
+      }
       if (item.contentHash && hashes.has(item.contentHash)) return false;
       if (item.contentHash) hashes.add(item.contentHash);
       return true;
@@ -1786,9 +1796,8 @@ export default function App() {
             }
           >
             {/* Search / Filter Result Strip when user filters from TopBar */}
-              {desktopMode && ['online', 'profile'].includes(activeNav) && <div role="status" className="mb-4 rounded-xl border border-[#E6E4F2] bg-white p-3 text-[12px] text-[#7A7690]">
-                {activeNav === 'online' ? '当前展示内置示例资源，尚未连接真实在线商店。可用素材可以加入本机资源库。' : '此页为原型账号与会员演示，尚未连接登录、支付或订阅服务。'}
-              </div>}
+
+
             {hasActiveSearch && activeNav === 'home' && (
               <div className="mb-5 rounded-[22px] bg-white p-4 shadow-[0_10px_28px_rgba(30,20,80,0.05)]">
                 <div className="mb-3 flex items-center justify-between">
@@ -1873,10 +1882,17 @@ export default function App() {
                 onSelectNav={setActiveNav}
               />
             ) : (
-              <SecondaryViews
+              desktopMode && activeNav === 'profile' ? <PixBuddyAccount /> : <SecondaryViews
                 searchQuery={searchQuery}
                 onClearSearch={() => setSearchQuery('')}
                 section={activeNav}
+                renderOnline={desktopMode ? fallback => <OnlineMarketplace themes={themes} search={searchQuery}
+                  fallback={fallback} onImport={handleImportLocalThemes} onOpen={project => {
+                    editorReturnNav.current = 'online';
+                    editorOutputTarget.current = null;
+                    setEditorSession({ project, sessionId: crypto.randomUUID() });
+                    setActiveNav('creator');
+                  }} /> : undefined}
                 themes={activeNav === 'playlist' || activeNav === 'schedule' ? themesWithPlaylist : filteredThemes}
                 activeTheme={effectiveActiveTheme}
                 devices={devices}

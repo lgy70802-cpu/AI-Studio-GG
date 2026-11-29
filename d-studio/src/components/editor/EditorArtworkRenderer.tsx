@@ -1,4 +1,11 @@
 import { FlipClock } from '../widgets/FlipClock';
+import {
+  FlipDarkClock,
+  FlipLightCapsuleClock,
+  RollerClock,
+  SegmentClock,
+  SplitCalendarClock,
+} from '../widgets/ClockStylePresets';
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -23,6 +30,7 @@ import {
 import {
   CraftAquariumWidget,
   CraftLyricsWidget,
+  CraftNixieClockWidget,
   FittedNixieClockWidget,
   CraftStocksWidget,
   NixieColorHue,
@@ -66,6 +74,7 @@ import {
   TextElement,
   WidgetElement,
 } from '../../types/editor';
+import { formatClockElementText, formatDateElementText } from '../../utils/dateTimeFormats';
 
 export const FX_ANCHOR: Record<'l' | 'c' | 'r', number> = { l: 0, c: 50, r: 100 };
 export const FY_ANCHOR: Record<'t' | 'm' | 'b', number> = { t: 0, m: 50, b: 100 };
@@ -131,45 +140,42 @@ function getTimeParts(tz: ClockElement['tz'], live: boolean, now: Date) {
   };
 }
 
-function getDateText(e: DateElement, live: boolean, now: Date): string {
-  const d = live ? now : new Date(2026, 9, 30);
-  const w = d.getDay();
-  const CN = ['日', '一', '二', '三', '四', '五', '六'];
-  const EN = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-  const MO = [
-    'JANUARY',
-    'FEBRUARY',
-    'MARCH',
-    'APRIL',
-    'MAY',
-    'JUNE',
-    'JULY',
-    'AUGUST',
-    'SEPTEMBER',
-    'OCTOBER',
-    'NOVEMBER',
-    'DECEMBER',
-  ];
-
-  if (e.part === 'weekday') {
-    return e.fmt === 1 || e.fmt === 3 ? EN[w] : `星期${CN[w]}`;
+function getZonedCalendarParts(tz: ClockElement['tz'], live: boolean, now: Date) {
+  if (!live) {
+    return { weekdayName: 'Tuesday', dayNum: '30', monthName: 'August' };
   }
-  if (e.part === 'ampm') {
-    const h = live ? now.getHours() : 10;
-    return h >= 12 ? 'PM · 下午' : 'AM · 上午';
+  const zone = EDITOR_TIMEZONES.find((z) => z.id === tz) ?? EDITOR_TIMEZONES[0];
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: zone.iana,
+      })
+        .formatToParts(now)
+        .map((x) => [x.type, x.value])
+    );
+    return {
+      weekdayName: parts.weekday || 'Saturday',
+      dayNum: parts.day || String(now.getDate()),
+      monthName: parts.month || 'November',
+    };
+  } catch {
+    const wks = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const mos = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    return {
+      weekdayName: wks[now.getDay()],
+      dayNum: String(now.getDate()),
+      monthName: mos[now.getMonth()],
+    };
   }
-  if (e.part === 'ymd') {
-    return `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
-  }
-
-  const formats = [
-    `${d.getMonth() + 1}月${d.getDate()}日 周${CN[w]}`,
-    `${EN[w]} · ${MO[d.getMonth()]} ${d.getDate()}`,
-    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`,
-    `${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${EN[w].slice(0, 3)}`,
-  ];
-  return formats[e.fmt || 0] ?? formats[0];
 }
+
+const getDateText = formatDateElementText;
 
 function shadowToRgba(color: string, alphaPct = 55): string {
   const a = Math.max(0, Math.min(1, alphaPct / 100));
@@ -891,22 +897,32 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     backgroundColor: `rgba(15, 23, 42, ${bgAlpha})`,
     borderColor: `${accent}55`,
     boxShadow: buildBoxShadowCss(el.shadow),
+    borderRadius: 'min(9cqmin, 4.5cqw)',
   };
 
   if (el.widgetType === 'progress') {
     const val = Math.max(0, Math.min(100, el.value ?? 72));
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-center rounded-[2.6cqmin] border px-[3.2cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(10cqmin, 3.5cqw) min(12cqmin, 4.8cqw)',
+        }}
+        className="flex h-full w-full flex-col justify-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <div className="flex items-center justify-between" style={{ fontSize: '3.2cqmin' }}>
-          <span className="font-semibold text-white/90">{el.label || '今日专注进度'}</span>
-          <span className="font-mono-tabular font-bold" style={{ color: accent }}>
+        <div
+          className="flex items-center justify-between gap-[2cqw]"
+          style={{ fontSize: 'min(17cqmin, 5.2cqw)' }}
+        >
+          <span className="truncate font-semibold text-white/90">{el.label || '今日专注进度'}</span>
+          <span className="shrink-0 font-mono-tabular font-bold" style={{ color: accent }}>
             {val}%
           </span>
         </div>
-        <div className="mt-[1.6cqmin] h-[2.2cqmin] w-full overflow-hidden rounded-full bg-white/15">
+        <div
+          className="w-full overflow-hidden rounded-full bg-white/15"
+          style={{ marginTop: 'min(8cqmin, 2.5cqw)', height: 'min(12cqmin, 3.4cqw)' }}
+        >
           <div className="h-full rounded-full transition-all" style={{ width: `${val}%`, backgroundColor: accent }} />
         </div>
       </div>
@@ -919,8 +935,11 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const offset = dash * (1 - val / 100);
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col items-center justify-center rounded-[3cqmin] border p-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(6cqmin, 4cqw)',
+        }}
+        className="flex h-full w-full flex-col items-center justify-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
         <svg viewBox="0 0 90 90" className="h-[68%] w-[68%]">
           <circle cx="45" cy="45" r="36" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="8" />
@@ -948,7 +967,10 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
             {val}%
           </text>
         </svg>
-        <div className="truncate font-semibold text-white/80" style={{ fontSize: '2.6cqmin' }}>
+        <div
+          className="max-w-full truncate font-semibold text-white/80"
+          style={{ fontSize: 'min(9cqmin, 6.5cqw)', marginTop: 'min(2cqmin, 1.5cqw)' }}
+        >
           {el.label || '达成率'}
         </div>
       </div>
@@ -958,18 +980,32 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
   if (el.widgetType === 'countdown') {
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full items-center justify-between rounded-[2.6cqmin] border px-[3.2cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.5cqw) min(11cqmin, 5cqw)',
+          gap: 'min(6cqmin, 3cqw)',
+        }}
+        className="flex h-full w-full items-center justify-between overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <div className="min-w-0">
-          <div className="truncate text-white/70" style={{ fontSize: '2.8cqmin' }}>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-white/70" style={{ fontSize: 'min(10cqmin, 5.2cqw)' }}>
             {el.label || '里程碑倒计时'}
           </div>
-          <div className="font-mono-tabular font-bold" style={{ fontSize: '5.4cqmin', color: accent }}>
+          <div
+            className="truncate font-mono-tabular font-bold leading-tight"
+            style={{ fontSize: 'min(21cqmin, 9.5cqw)', color: accent }}
+          >
             {el.targetLabel || '12 天'}
           </div>
         </div>
-        <Timer className="h-[6.2cqmin] w-[6.2cqmin] shrink-0" style={{ color: accent }} />
+        <Timer
+          className="shrink-0"
+          style={{
+            color: accent,
+            width: 'min(24cqmin, 12cqw)',
+            height: 'min(24cqmin, 12cqw)',
+          }}
+        />
       </div>
     );
   }
@@ -978,16 +1014,25 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col items-center justify-center rounded-[2.6cqmin] border p-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(7cqmin, 4cqw)',
+        }}
+        className="flex h-full w-full flex-col items-center justify-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <span className="font-semibold uppercase tracking-wider" style={{ fontSize: '2.6cqmin', color: accent }}>
+        <span
+          className="font-semibold uppercase tracking-wider"
+          style={{ fontSize: 'min(9.5cqmin, 6cqw)', color: accent }}
+        >
           {now.getFullYear()}年{now.getMonth() + 1}月
         </span>
-        <span className="font-mono-tabular font-extrabold leading-none" style={{ fontSize: '9cqmin' }}>
+        <span
+          className="font-mono-tabular font-extrabold leading-none"
+          style={{ fontSize: 'min(34cqmin, 22cqw)', margin: 'min(2cqmin, 1cqw) 0' }}
+        >
           {pad2(now.getDate())}
         </span>
-        <span className="text-white/75" style={{ fontSize: '2.8cqmin' }}>
+        <span className="text-white/75" style={{ fontSize: 'min(10cqmin, 6.5cqw)' }}>
           {weeks[now.getDay()]}
         </span>
       </div>
@@ -997,20 +1042,34 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
   if (el.widgetType === 'weather') {
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full items-center gap-[2.4cqmin] rounded-[2.6cqmin] border px-[3cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.5cqw) min(10cqmin, 5cqw)',
+          gap: 'min(8cqmin, 4cqw)',
+        }}
+        className="flex h-full w-full items-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <CloudSun className="h-[7.5cqmin] w-[7.5cqmin] shrink-0" style={{ color: accent }} />
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-[1.5cqmin]">
-            <span className="truncate font-bold" style={{ fontSize: '3.6cqmin' }}>
+        <CloudSun
+          className="shrink-0"
+          style={{
+            color: accent,
+            width: 'min(28cqmin, 14cqw)',
+            height: 'min(28cqmin, 14cqw)',
+          }}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline" style={{ gap: 'min(5cqmin, 2.5cqw)' }}>
+            <span className="truncate font-bold" style={{ fontSize: 'min(13.5cqmin, 7cqw)' }}>
               {el.city || '上海'}
             </span>
-            <span className="font-mono-tabular font-bold" style={{ fontSize: '4.4cqmin', color: accent }}>
+            <span
+              className="shrink-0 font-mono-tabular font-bold"
+              style={{ fontSize: 'min(16.5cqmin, 8.5cqw)', color: accent }}
+            >
               22°C
             </span>
           </div>
-          <div className="truncate text-white/75" style={{ fontSize: '2.7cqmin' }}>
+          <div className="truncate text-white/75" style={{ fontSize: 'min(10cqmin, 5cqw)' }}>
             晴转多云 · 空气优 32
           </div>
         </div>
@@ -1022,14 +1081,30 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const barTotal = Math.max(8, Math.min(24, el.barCount ?? 16));
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-between rounded-[2.6cqmin] border px-[2.8cqmin] py-[1.8cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3cqw) min(10cqmin, 4.5cqw)',
+        }}
+        className="flex h-full w-full flex-col justify-between overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <div className="flex items-center gap-[1.2cqmin] text-white/85" style={{ fontSize: '2.7cqmin' }}>
-          <Music2 className="h-[3.2cqmin] w-[3.2cqmin]" style={{ color: accent }} />
+        <div
+          className="flex items-center text-white/85"
+          style={{ fontSize: 'min(12cqmin, 4.6cqw)', gap: 'min(4cqmin, 1.8cqw)' }}
+        >
+          <Music2
+            className="shrink-0"
+            style={{
+              color: accent,
+              width: 'min(14cqmin, 5.2cqw)',
+              height: 'min(14cqmin, 5.2cqw)',
+            }}
+          />
           <span className="truncate font-semibold">{el.label || '音频频谱律动'}</span>
         </div>
-        <div className="flex flex-1 items-end gap-[0.8cqmin] pt-[1.2cqmin]">
+        <div
+          className="flex flex-1 items-end"
+          style={{ gap: 'min(3cqmin, 1.4cqw)', paddingTop: 'min(6cqmin, 2cqw)' }}
+        >
           {Array.from({ length: barTotal }, (_, i) => {
             const pct = Math.max(20, Math.round(Math.abs(Math.sin((i + 1) * 0.65 + tickPhase * 0.7)) * 100));
             return (
@@ -1049,19 +1124,35 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const vals = [38, 62, 54, 84, 71, 92, 66];
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-between rounded-[2.6cqmin] border px-[2.8cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.2cqw) min(10cqmin, 4.5cqw)',
+        }}
+        className="flex h-full w-full flex-col justify-between overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <div className="flex items-center justify-between" style={{ fontSize: '2.7cqmin' }}>
-          <span className="flex items-center gap-[1cqmin] font-semibold text-white/85">
-            <BarChart3 className="h-[3.2cqmin] w-[3.2cqmin]" style={{ color: accent }} />
-            {el.label || '7日趋势'}
+        <div
+          className="flex items-center justify-between gap-[2cqw]"
+          style={{ fontSize: 'min(10.5cqmin, 5cqw)' }}
+        >
+          <span className="flex min-w-0 items-center font-semibold text-white/85" style={{ gap: 'min(3.5cqmin, 1.8cqw)' }}>
+            <BarChart3
+              className="shrink-0"
+              style={{
+                color: accent,
+                width: 'min(12cqmin, 5.5cqw)',
+                height: 'min(12cqmin, 5.5cqw)',
+              }}
+            />
+            <span className="truncate">{el.label || '7日趋势'}</span>
           </span>
-          <span className="font-mono-tabular font-bold" style={{ color: accent }}>
+          <span className="shrink-0 font-mono-tabular font-bold" style={{ color: accent }}>
             +14%
           </span>
         </div>
-        <div className="flex flex-1 items-end gap-[1.2cqmin] pt-[1.4cqmin]">
+        <div
+          className="flex flex-1 items-end"
+          style={{ gap: 'min(4cqmin, 2.2cqw)', paddingTop: 'min(6cqmin, 2.5cqw)' }}
+        >
           {vals.map((v, i) => (
             <div key={i} className="flex h-full flex-1 items-end rounded-sm bg-white/10">
               <div
@@ -1086,26 +1177,38 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const dateLine = `${pad2(now.getMonth() + 1)}月${pad2(now.getDate())}日 · ${weeks[now.getDay()]}`;
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-center rounded-[2.6cqmin] border px-[3.2cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.5cqw) min(12cqmin, 5.5cqw)',
+        }}
+        className="flex h-full w-full flex-col justify-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <div className="flex items-baseline gap-[1cqmin]">
-          <span className="font-mono-tabular font-bold tracking-tight" style={{ fontSize: '5.8cqmin' }}>
+        <div className="flex items-baseline" style={{ gap: 'min(3.5cqmin, 1.8cqw)' }}>
+          <span
+            className="font-mono-tabular font-bold leading-none tracking-tight"
+            style={{ fontSize: 'min(26cqmin, 13.5cqw)' }}
+          >
             {timeMain}
           </span>
           {el.showSeconds !== false && (
-            <span className="font-mono-tabular font-bold" style={{ fontSize: '3.6cqmin', color: accent }}>
+            <span
+              className="font-mono-tabular font-bold leading-none"
+              style={{ fontSize: 'min(16cqmin, 8.2cqw)', color: accent }}
+            >
               :{secondsStr}
             </span>
           )}
           {!use24 && (
-            <span className="font-semibold text-white/70" style={{ fontSize: '2.5cqmin' }}>
+            <span className="font-semibold text-white/70" style={{ fontSize: 'min(10.5cqmin, 5cqw)' }}>
               {ampm}
             </span>
           )}
         </div>
         {el.showDate !== false && (
-          <div className="mt-[0.8cqmin] truncate font-mono-tabular font-medium text-white/75" style={{ fontSize: '2.5cqmin' }}>
+          <div
+            className="truncate font-mono-tabular font-medium text-white/75"
+            style={{ fontSize: 'min(10.5cqmin, 5cqw)', marginTop: 'min(4cqmin, 1.6cqw)' }}
+          >
             {dateLine}
           </div>
         )}
@@ -1122,32 +1225,57 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const memPct = 62;
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-center gap-[1.3cqmin] rounded-[2.6cqmin] border px-[3cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(7cqmin, 3.2cqw) min(10cqmin, 4.5cqw)',
+          gap: 'min(4.2cqmin, 2cqw)',
+        }}
+        className="flex h-full w-full flex-col justify-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <div className="flex items-center justify-between gap-[1.5cqmin]" style={{ fontSize: '2.6cqmin' }}>
-          <span className="flex items-center gap-[1cqmin] font-semibold text-white/90">
-            <Cpu className="h-[3.1cqmin] w-[3.1cqmin]" style={{ color: accent }} />
+        <div
+          className="flex items-center justify-between gap-[2cqw]"
+          style={{ fontSize: 'min(9.5cqmin, 4.6cqw)' }}
+        >
+          <span className="flex min-w-0 items-center font-semibold text-white/90" style={{ gap: 'min(3cqmin, 1.6cqw)' }}>
+            <Cpu
+              className="shrink-0"
+              style={{
+                color: accent,
+                width: 'min(11cqmin, 5cqw)',
+                height: 'min(11cqmin, 5cqw)',
+              }}
+            />
             <span className="truncate">{el.label || '性能监控'}</span>
           </span>
-          {el.showTemp !== false && <span className="font-mono-tabular text-white/75">{cpuTemp}°C</span>}
+          {el.showTemp !== false && <span className="shrink-0 font-mono-tabular text-white/75">{cpuTemp}°C</span>}
         </div>
-        <div className="flex items-center gap-[1.5cqmin]" style={{ fontSize: '2.4cqmin' }}>
-          <span className="w-[5.8cqmin] shrink-0 font-mono-tabular text-white/70">CPU</span>
-          <div className="h-[1.5cqmin] flex-1 overflow-hidden rounded-full bg-white/15">
+        <div className="flex items-center" style={{ fontSize: 'min(8.8cqmin, 4.2cqw)', gap: 'min(5cqmin, 2.4cqw)' }}>
+          <span className="shrink-0 font-mono-tabular text-white/70" style={{ width: 'min(20cqmin, 9cqw)' }}>
+            CPU
+          </span>
+          <div className="flex-1 overflow-hidden rounded-full bg-white/15" style={{ height: 'min(5.2cqmin, 2.2cqw)' }}>
             <div className="h-full rounded-full transition-all duration-300" style={{ width: `${cpuLoad}%`, backgroundColor: accent }} />
           </div>
-          <span className="w-[6.5cqmin] text-right font-mono-tabular font-semibold">{cpuLoad}%</span>
+          <span className="shrink-0 text-right font-mono-tabular font-semibold" style={{ width: 'min(23cqmin, 10cqw)' }}>
+            {cpuLoad}%
+          </span>
         </div>
-        <div className="flex items-center gap-[1.5cqmin]" style={{ fontSize: '2.4cqmin' }}>
-          <span className="w-[5.8cqmin] shrink-0 font-mono-tabular text-white/70">GPU</span>
-          <div className="h-[1.5cqmin] flex-1 overflow-hidden rounded-full bg-white/15">
+        <div className="flex items-center" style={{ fontSize: 'min(8.8cqmin, 4.2cqw)', gap: 'min(5cqmin, 2.4cqw)' }}>
+          <span className="shrink-0 font-mono-tabular text-white/70" style={{ width: 'min(20cqmin, 9cqw)' }}>
+            GPU
+          </span>
+          <div className="flex-1 overflow-hidden rounded-full bg-white/15" style={{ height: 'min(5.2cqmin, 2.2cqw)' }}>
             <div className="h-full rounded-full transition-all duration-300" style={{ width: `${gpuLoad}%`, backgroundColor: accent }} />
           </div>
-          <span className="w-[6.5cqmin] text-right font-mono-tabular font-semibold">{gpuLoad}%</span>
+          <span className="shrink-0 text-right font-mono-tabular font-semibold" style={{ width: 'min(23cqmin, 10cqw)' }}>
+            {gpuLoad}%
+          </span>
         </div>
         {el.showMemory !== false && (
-          <div className="flex items-center justify-between pt-[0.3cqmin] font-mono-tabular text-white/70" style={{ fontSize: '2.2cqmin' }}>
+          <div
+            className="flex items-center justify-between font-mono-tabular text-white/70"
+            style={{ fontSize: 'min(8cqmin, 3.8cqw)', paddingTop: 'min(1.2cqmin, 0.5cqw)' }}
+          >
             <span>内存占用</span>
             <span>{memPct}% · 19.8/32G</span>
           </div>
@@ -1160,16 +1288,32 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const barTotal = Math.max(8, Math.min(28, el.barCount ?? 20));
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-between rounded-[2.6cqmin] border px-[2.8cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.2cqw) min(10cqmin, 4.5cqw)',
+        }}
+        className="flex h-full w-full flex-col justify-between overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
         {el.showTrackName !== false && (
-          <div className="flex items-center gap-[1.2cqmin] text-white/85" style={{ fontSize: '2.6cqmin' }}>
-            <Music2 className="h-[3.1cqmin] w-[3.1cqmin] shrink-0" style={{ color: accent }} />
+          <div
+            className="flex items-center text-white/85"
+            style={{ fontSize: 'min(10.5cqmin, 4.5cqw)', gap: 'min(4cqmin, 1.8cqw)' }}
+          >
+            <Music2
+              className="shrink-0"
+              style={{
+                color: accent,
+                width: 'min(12.5cqmin, 5cqw)',
+                height: 'min(12.5cqmin, 5cqw)',
+              }}
+            />
             <span className="truncate font-semibold">{el.trackName || el.label || 'Midnight Lo-Fi · 小屏宝PixBuddy'}</span>
           </div>
         )}
-        <div className="flex flex-1 items-end gap-[0.65cqmin] pt-[1.1cqmin]">
+        <div
+          className="flex flex-1 items-end"
+          style={{ gap: 'min(2.6cqmin, 1.1cqw)', paddingTop: 'min(4.5cqmin, 1.8cqw)' }}
+        >
           {Array.from({ length: barTotal }, (_, i) => {
             const pct = Math.max(22, Math.round(Math.abs(Math.sin((i + 1) * 0.68 + tickPhase * 0.85)) * 100));
             return (
@@ -1189,22 +1333,37 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const mins = Math.max(1, el.focusMinutes ?? 25);
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full items-center gap-[2.4cqmin] rounded-[2.6cqmin] border px-[3cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.5cqw) min(10cqmin, 5cqw)',
+          gap: 'min(8cqmin, 4cqw)',
+        }}
+        className="flex h-full w-full items-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
         <div
-          className="flex h-[8.5cqmin] w-[8.5cqmin] shrink-0 items-center justify-center rounded-[2cqmin]"
-          style={{ backgroundColor: `${accent}28`, color: accent }}
+          className="flex shrink-0 items-center justify-center"
+          style={{
+            backgroundColor: `${accent}28`,
+            color: accent,
+            width: 'min(34cqmin, 17cqw)',
+            height: 'min(34cqmin, 17cqw)',
+            borderRadius: 'min(8cqmin, 4cqw)',
+          }}
         >
-          <Timer className="h-[4.6cqmin] w-[4.6cqmin]" />
+          <Timer style={{ width: 'min(18cqmin, 9cqw)', height: 'min(18cqmin, 9cqw)' }} />
         </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-[1cqmin] text-white/75" style={{ fontSize: '2.4cqmin' }}>
+        <div className="min-w-0 flex-1">
+          <div
+            className="flex items-center text-white/75"
+            style={{ fontSize: 'min(10cqmin, 4.8cqw)', gap: 'min(3.5cqmin, 1.8cqw)' }}
+          >
             <span className="truncate">{el.label || '专注计时'}</span>
             <span aria-hidden="true">·</span>
-            <span style={{ color: accent }}>就绪</span>
+            <span className="shrink-0" style={{ color: accent }}>
+              就绪
+            </span>
           </div>
-          <div className="font-mono-tabular font-bold leading-tight" style={{ fontSize: '5.2cqmin' }}>
+          <div className="font-mono-tabular font-bold leading-tight" style={{ fontSize: 'min(22cqmin, 11cqw)' }}>
             {pad2(mins)}:00
           </div>
         </div>
@@ -1216,20 +1375,34 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const city = (el.city ?? '上海').trim() || '上海';
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full items-center gap-[2.4cqmin] rounded-[2.6cqmin] border px-[3cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.5cqw) min(10cqmin, 5cqw)',
+          gap: 'min(8cqmin, 4cqw)',
+        }}
+        className="flex h-full w-full items-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <CloudSun className="h-[7.2cqmin] w-[7.2cqmin] shrink-0" style={{ color: accent }} />
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-[1.4cqmin]">
-            <span className="truncate font-bold" style={{ fontSize: '3.4cqmin' }}>
+        <CloudSun
+          className="shrink-0"
+          style={{
+            color: accent,
+            width: 'min(29cqmin, 14.5cqw)',
+            height: 'min(29cqmin, 14.5cqw)',
+          }}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline" style={{ gap: 'min(5cqmin, 2.5cqw)' }}>
+            <span className="truncate font-bold" style={{ fontSize: 'min(13.5cqmin, 6.8cqw)' }}>
               {city}
             </span>
-            <span className="font-mono-tabular font-bold" style={{ fontSize: '4.2cqmin', color: accent }}>
+            <span
+              className="shrink-0 font-mono-tabular font-bold"
+              style={{ fontSize: 'min(17cqmin, 8.5cqw)', color: accent }}
+            >
               22°C
             </span>
           </div>
-          <div className="truncate text-white/75" style={{ fontSize: '2.5cqmin' }}>
+          <div className="truncate text-white/75" style={{ fontSize: 'min(10cqmin, 5cqw)' }}>
             多云转晴{el.showAqi !== false ? ' · 空气优 32' : ''}
           </div>
         </div>
@@ -1241,14 +1414,30 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
     const note = (el.noteText ?? '完成 D92 视觉方案评审 · 19:00').trim() || '保持专注';
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-center rounded-[2.6cqmin] border px-[3cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(8cqmin, 3.5cqw) min(10cqmin, 4.8cqw)',
+        }}
+        className="flex h-full w-full flex-col justify-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
       >
-        <div className="flex items-center gap-[1.2cqmin] font-semibold text-white/80" style={{ fontSize: '2.5cqmin' }}>
-          <StickyNote className="h-[3.1cqmin] w-[3.1cqmin] shrink-0" style={{ color: accent }} />
+        <div
+          className="flex items-center font-semibold text-white/80"
+          style={{ fontSize: 'min(10.5cqmin, 5cqw)', gap: 'min(4cqmin, 2cqw)' }}
+        >
+          <StickyNote
+            className="shrink-0"
+            style={{
+              color: accent,
+              width: 'min(12.5cqmin, 6cqw)',
+              height: 'min(12.5cqmin, 6cqw)',
+            }}
+          />
           <span className="truncate">{el.label || '桌面便签'}</span>
         </div>
-        <div className="mt-[1cqmin] line-clamp-2 font-medium leading-snug text-white/95" style={{ fontSize: '2.9cqmin' }}>
+        <div
+          className="line-clamp-2 font-medium leading-snug text-white/95"
+          style={{ fontSize: 'min(12cqmin, 5.6cqw)', marginTop: 'min(4cqmin, 1.8cqw)' }}
+        >
           {note}
         </div>
       </div>
@@ -1261,13 +1450,24 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
   const ram = 62;
   return (
     <div
-      style={boxStyle}
-      className="flex h-full w-full flex-col justify-center gap-[1.6cqmin] rounded-[2.6cqmin] border px-[3cqmin] py-[2.2cqmin] text-white backdrop-blur-md"
+      style={{
+        ...boxStyle,
+        padding: 'min(7cqmin, 3.2cqw) min(10cqmin, 4.5cqw)',
+        gap: 'min(4.8cqmin, 2.2cqw)',
+      }}
+      className="flex h-full w-full flex-col justify-center overflow-hidden border text-white backdrop-blur-md [container-type:size]"
     >
-      <div className="flex items-center justify-between" style={{ fontSize: '2.8cqmin' }}>
-        <span className="flex items-center gap-[1cqmin] font-semibold">
-          <Cpu className="h-[3.2cqmin] w-[3.2cqmin]" style={{ color: accent }} />
-          硬件监测
+      <div className="flex items-center justify-between gap-[2cqw]" style={{ fontSize: 'min(10cqmin, 4.8cqw)' }}>
+        <span className="flex items-center font-semibold" style={{ gap: 'min(3.5cqmin, 1.8cqw)' }}>
+          <Cpu
+            className="shrink-0"
+            style={{
+              color: accent,
+              width: 'min(11.5cqmin, 5.2cqw)',
+              height: 'min(11.5cqmin, 5.2cqw)',
+            }}
+          />
+          <span>硬件监测</span>
         </span>
         <span className="font-mono-tabular text-white/75">49°C</span>
       </div>
@@ -1276,40 +1476,64 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
         { k: 'GPU', v: gpu },
         { k: 'RAM', v: ram },
       ].map((row) => (
-        <div key={row.k} className="flex items-center gap-[1.6cqmin]" style={{ fontSize: '2.5cqmin' }}>
-          <span className="w-[6cqmin] font-mono-tabular text-white/70">{row.k}</span>
-          <div className="h-[1.5cqmin] flex-1 overflow-hidden rounded-full bg-white/15">
+        <div
+          key={row.k}
+          className="flex items-center"
+          style={{ fontSize: 'min(8.8cqmin, 4.4cqw)', gap: 'min(5cqmin, 2.4cqw)' }}
+        >
+          <span className="shrink-0 font-mono-tabular text-white/70" style={{ width: 'min(20cqmin, 9.5cqw)' }}>
+            {row.k}
+          </span>
+          <div className="flex-1 overflow-hidden rounded-full bg-white/15" style={{ height: 'min(5.2cqmin, 2.2cqw)' }}>
             <div className="h-full rounded-full transition-all" style={{ width: `${row.v}%`, backgroundColor: accent }} />
           </div>
-          <span className="w-[7cqmin] text-right font-mono-tabular font-semibold">{row.v}%</span>
+          <span className="shrink-0 text-right font-mono-tabular font-semibold" style={{ width: 'min(23cqmin, 10.5cqw)' }}>
+            {row.v}%
+          </span>
         </div>
       ))}
     </div>
   );
 };
 
-const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, tickPhase }) => {
+const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: boolean }> = React.memo(({ el, tickPhase, paused = false }) => {
   const cap = PLUGIN_CAPABILITY_REGISTRY.find((c) => c.key === el.capabilityKey);
   const supported = cap ? cap.supportedInRuntime : true;
   const accent = el.accentColor || '#2563EB';
   const bgAlpha = Math.min(0.95, Math.max(0.3, (el.bgOpacity ?? 80) / 100));
+  const isFullCanvas = (el.w ?? 0) >= 98 && (el.h ?? 0) >= 98;
   const boxStyle: React.CSSProperties = {
     backgroundColor: `rgba(15, 23, 42, ${bgAlpha})`,
     borderColor: supported ? `${accent}66` : 'rgba(245, 158, 11, 0.7)',
-    boxShadow: buildBoxShadowCss(el.shadow),
+    boxShadow: isFullCanvas ? undefined : buildBoxShadowCss(el.shadow),
+    borderRadius: isFullCanvas ? 0 : 'min(8cqmin, 4cqw)',
   };
+  const craftFrameCls = isFullCanvas
+    ? 'h-full w-full overflow-hidden rounded-none border-0'
+    : 'h-full w-full overflow-hidden border [container-type:size]';
 
   if (!supported) {
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col items-center justify-center rounded-[2.6cqmin] border border-dashed p-[2.2cqmin] text-center text-amber-200 backdrop-blur-md"
+        style={{ ...boxStyle, padding: 'min(8cqmin, 4cqw)' }}
+        className={`flex h-full w-full flex-col items-center justify-center overflow-hidden ${
+          isFullCanvas ? 'border-0' : 'border border-dashed'
+        } text-center text-amber-200 backdrop-blur-md [container-type:size]`}
       >
-        <AlertTriangle className="h-[5.5cqmin] w-[5.5cqmin] text-amber-400" />
-        <div className="mt-[1cqmin] font-bold" style={{ fontSize: '2.9cqmin' }}>
+        <AlertTriangle
+          className="text-amber-400"
+          style={{ width: 'min(22cqmin, 12cqw)', height: 'min(22cqmin, 12cqw)' }}
+        />
+        <div
+          className="font-bold"
+          style={{ fontSize: 'min(11cqmin, 5.5cqw)', marginTop: 'min(3.5cqmin, 2cqw)' }}
+        >
           {el.pluginName} · 能力不兼容
         </div>
-        <div className="mt-[0.4cqmin] line-clamp-2 text-amber-100/75" style={{ fontSize: '2.2cqmin' }}>
+        <div
+          className="line-clamp-2 text-amber-100/75"
+          style={{ fontSize: 'min(8.5cqmin, 4.2cqw)', marginTop: 'min(1.8cqmin, 1cqw)' }}
+        >
           需客户端 v{cap?.minClientVersion}（已安全拦截，不会静默崩溃）
         </div>
       </div>
@@ -1319,23 +1543,38 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
   if (el.capabilityKey === 'music-info') {
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full items-center gap-[2.4cqmin] rounded-[2.6cqmin] border px-[3cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(7cqmin, 3.5cqw) min(10cqmin, 4.8cqw)',
+          gap: 'min(8cqmin, 4cqw)',
+        }}
+        className={`flex h-full w-full items-center overflow-hidden ${
+          isFullCanvas ? 'border-0' : 'border'
+        } text-white backdrop-blur-md [container-type:size]`}
       >
         <div
-          className="flex h-[9cqmin] w-[9cqmin] shrink-0 items-center justify-center rounded-[2cqmin]"
-          style={{ backgroundColor: `${accent}33`, color: accent }}
+          className="flex shrink-0 items-center justify-center"
+          style={{
+            backgroundColor: `${accent}33`,
+            color: accent,
+            width: 'min(34cqmin, 17cqw)',
+            height: 'min(34cqmin, 17cqw)',
+            borderRadius: 'min(8cqmin, 4cqw)',
+          }}
         >
-          <Music2 className="h-[4.8cqmin] w-[4.8cqmin]" />
+          <Music2 style={{ width: 'min(18cqmin, 9cqw)', height: 'min(18cqmin, 9cqw)' }} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-bold" style={{ fontSize: '3.4cqmin' }}>
+          <div className="truncate font-bold" style={{ fontSize: 'min(13cqmin, 6.4cqw)' }}>
             {String(el.config.track || 'Midnight Lo-Fi')}
           </div>
-          <div className="truncate text-white/70" style={{ fontSize: '2.5cqmin' }}>
+          <div className="truncate text-white/70" style={{ fontSize: 'min(9.5cqmin, 4.8cqw)' }}>
             {String(el.config.artist || 'Studio Acoustics')}
           </div>
-          <div className="mt-[1.2cqmin] h-[1.2cqmin] w-full overflow-hidden rounded-full bg-white/15">
+          <div
+            className="w-full overflow-hidden rounded-full bg-white/15"
+            style={{ marginTop: 'min(5cqmin, 2.2cqw)', height: 'min(4.8cqmin, 2.2cqw)' }}
+          >
             <div
               className="h-full rounded-full"
               style={{ width: `${30 + ((tickPhase * 2) % 65)}%`, backgroundColor: accent }}
@@ -1348,16 +1587,12 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'lyrics-sync') {
     return (
-      <div
-        style={boxStyle}
-        className="h-full w-full overflow-hidden rounded-[2.6cqmin] border"
-      >
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftLyricsWidget
           songTitle={String(el.config.songTitle || 'Midnight City')}
           artist={String(el.config.artist || 'M83')}
           spectrumBars={Number(el.config.spectrumBars) || 20}
           glowColor={accent}
-          compact={true}
           interactive={false}
         />
       </div>
@@ -1367,16 +1602,27 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
   if (el.capabilityKey === 'quick-notes') {
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-start rounded-[2.6cqmin] border px-[2.8cqmin] py-[2.2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(7cqmin, 3.5cqw) min(9.5cqmin, 4.6cqw)',
+        }}
+        className={`flex h-full w-full flex-col justify-start overflow-hidden ${
+          isFullCanvas ? 'border-0' : 'border'
+        } text-white backdrop-blur-md [container-type:size]`}
       >
-        <div className="flex items-center gap-[1.2cqmin] font-bold" style={{ fontSize: '2.9cqmin', color: accent }}>
-          <StickyNote className="h-[3.2cqmin] w-[3.2cqmin]" />
-          <span>{String(el.config.title || '电子记事便签')}</span>
+        <div
+          className="flex items-center font-bold"
+          style={{ fontSize: 'min(10.5cqmin, 5.2cqw)', color: accent, gap: 'min(3.5cqmin, 1.8cqw)' }}
+        >
+          <StickyNote
+            className="shrink-0"
+            style={{ width: 'min(11.5cqmin, 5.8cqw)', height: 'min(11.5cqmin, 5.8cqw)' }}
+          />
+          <span className="truncate">{String(el.config.title || '电子记事便签')}</span>
         </div>
         <div
-          className="mt-[1.2cqmin] whitespace-pre-line leading-snug text-white/85"
-          style={{ fontSize: '2.6cqmin' }}
+          className="whitespace-pre-line leading-snug text-white/85"
+          style={{ fontSize: 'min(9.2cqmin, 4.6cqw)', marginTop: 'min(4cqmin, 2cqw)' }}
         >
           {String(el.config.content || '1. 保持桌搭整洁\n2. 专注关键目标')}
         </div>
@@ -1386,14 +1632,10 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'stock-ticker') {
     return (
-      <div
-        style={boxStyle}
-        className="h-full w-full overflow-hidden rounded-[2.6cqmin] border"
-      >
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftStocksWidget
           selectedSymbol={String(el.config.symbol || 'NVDA')}
           accentColor={accent}
-          compact={true}
           interactive={false}
         />
       </div>
@@ -1403,16 +1645,35 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
   if (el.capabilityKey === 'todo-list') {
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col justify-center gap-[1cqmin] rounded-[2.6cqmin] border px-[2.8cqmin] py-[2cqmin] text-white backdrop-blur-md"
+        style={{
+          ...boxStyle,
+          padding: 'min(7cqmin, 3.5cqw) min(9.5cqmin, 4.6cqw)',
+          gap: 'min(3.6cqmin, 1.8cqw)',
+        }}
+        className={`flex h-full w-full flex-col justify-center overflow-hidden ${
+          isFullCanvas ? 'border-0' : 'border'
+        } text-white backdrop-blur-md [container-type:size]`}
       >
-        <div className="flex items-center gap-[1.2cqmin] font-bold" style={{ fontSize: '2.8cqmin', color: accent }}>
-          <CheckSquare className="h-[3.2cqmin] w-[3.2cqmin]" />
+        <div
+          className="flex items-center font-bold"
+          style={{ fontSize: 'min(10cqmin, 5cqw)', color: accent, gap: 'min(3.5cqmin, 1.8cqw)' }}
+        >
+          <CheckSquare
+            className="shrink-0"
+            style={{ width: 'min(11.5cqmin, 5.8cqw)', height: 'min(11.5cqmin, 5.8cqw)' }}
+          />
           <span>今日待办</span>
         </div>
         {[el.config.item1, el.config.item2, el.config.item3].filter(Boolean).map((it, idx) => (
-          <div key={idx} className="flex items-center gap-[1.2cqmin] truncate text-white/85" style={{ fontSize: '2.5cqmin' }}>
-            <span className="h-[1.6cqmin] w-[1.6cqmin] rounded-xs border border-white/50 shrink-0" />
+          <div
+            key={idx}
+            className="flex items-center truncate text-white/85"
+            style={{ fontSize: 'min(8.8cqmin, 4.4cqw)', gap: 'min(3.5cqmin, 1.8cqw)' }}
+          >
+            <span
+              className="shrink-0 rounded-xs border border-white/50"
+              style={{ width: 'min(5.6cqmin, 2.8cqw)', height: 'min(5.6cqmin, 2.8cqw)' }}
+            />
             <span className="truncate">{String(it)}</span>
           </div>
         ))}
@@ -1422,17 +1683,14 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'desktop-aquarium') {
     return (
-      <div
-        style={boxStyle}
-        className="h-full w-full overflow-hidden rounded-[2.6cqmin] border"
-      >
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftAquariumWidget
           fishCount={Number(el.config.fishCount) || 7}
           causticsIntensity={Number(el.config.causticsIntensity) || 0.6}
           bubbleSpeed={Number(el.config.bubbleSpeed) || 1.0}
-          showClock={el.config.showClock !== false}
-          compact={true}
+          showClock={el.config.showAquariumClock !== false && el.config.showClock !== false}
           interactive={false}
+          paused={paused}
         />
       </div>
     );
@@ -1440,10 +1698,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'nixie-clock') {
     return (
-      <div
-        style={boxStyle}
-        className="h-full w-full overflow-hidden rounded-[2.6cqmin] border"
-      >
+      <div style={boxStyle} className={craftFrameCls}>
         <FittedNixieClockWidget
           colorHue={String(el.config.nixieHue || el.config.colorHue || 'amber') as NixieColorHue}
           showSeconds={el.config.showSeconds !== false}
@@ -1456,13 +1711,12 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'cyber-pet') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftCyberPetWidget
           petName={String(el.config.petName || 'Mochi')}
           species={(String(el.config.petSpecies || 'mochi') as CyberPetSpecies) || 'mochi'}
           mood={(String(el.config.mood || 'happy') as CyberPetMood) || 'happy'}
           accentColor={accent}
-          compact={true}
         />
       </div>
     );
@@ -1470,12 +1724,13 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'campfire') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftCampfireWidget
           flameIntensity={(String(el.config.flameIntensity || 'medium') as 'low' | 'medium' | 'high') || 'medium'}
           emberDensity={(String(el.config.emberDensity || 'medium') as 'low' | 'medium' | 'high') || 'medium'}
           showSoundHint={el.config.showSoundHint !== false}
-          compact={true}
+          interactive={false}
+          paused={paused}
         />
       </div>
     );
@@ -1483,12 +1738,11 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'zen-bonsai') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftBonsaiWidget
           species={(String(el.config.bonsaiSpecies || 'pine') as BonsaiSpecies) || 'pine'}
           growthDays={Number(el.config.growthDays) || 28}
           sunlightTone={(String(el.config.sunlightTone || 'warm') as BonsaiSunlight) || 'warm'}
-          compact={true}
         />
       </div>
     );
@@ -1496,12 +1750,12 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'flip-clock') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftFlipClockWidget
           shellStyle={(String(el.config.flipShellStyle || 'obsidian') as FlipShellStyle) || 'obsidian'}
           showSeconds={el.config.showSeconds !== false}
           showDate={el.config.showDate !== false}
-          compact={true}
+          use24Hour={el.config.use24Hour !== false}
         />
       </div>
     );
@@ -1509,12 +1763,11 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'vu-meter') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftVuMeterWidget
           backlightHue={(String(el.config.vuBacklight || 'warm-amber') as VuBacklightHue) || 'warm-amber'}
           sensitivity={(String(el.config.vuSensitivity || 'balanced') as VuSensitivity) || 'balanced'}
           deckLabel={String(el.config.deckLabel || 'MASTER STEREO')}
-          compact={true}
         />
       </div>
     );
@@ -1522,12 +1775,11 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'cassette-deck') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftCassetteWidget
           trackTitle={String(el.config.songTitle || 'City Pop Tape #04')}
           artistLabel={String(el.config.artist || 'SIDE A · 90MIN')}
           shellColor={(String(el.config.cassetteShell || 'smoke') as CassetteShellColor) || 'smoke'}
-          compact={true}
         />
       </div>
     );
@@ -1535,12 +1787,11 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'zodiac-oracle') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftZodiacWidget
           sign={(String(el.config.zodiacSign || 'aquarius') as ZodiacSignKey) || 'aquarius'}
           showConstellationGlow={el.config.showConstellationGlow !== false}
           accentColor={accent}
-          compact={true}
         />
       </div>
     );
@@ -1548,13 +1799,12 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'parcel-tracker') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftParcelWidget
           parcelName={String(el.config.parcelName || '客制化机械键盘套件')}
           carrier={String(el.config.carrier || '顺丰速运')}
           stage={(String(el.config.parcelStage || 'delivering') as ParcelStage) || 'delivering'}
           accentColor={accent}
-          compact={true}
         />
       </div>
     );
@@ -1562,13 +1812,12 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'milestone-days') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftCountdownWidget
           milestoneTitle={String(el.config.milestoneTitle || '年度版本发布')}
           targetDays={Number(el.config.targetDays ?? 18)}
           countMode={(String(el.config.countMode || 'countdown') as MilestoneMode) || 'countdown'}
           accentColor={accent}
-          compact={true}
         />
       </div>
     );
@@ -1576,13 +1825,12 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
 
   if (el.capabilityKey === 'net-radar') {
     return (
-      <div style={boxStyle} className="h-full w-full overflow-hidden rounded-[2.6cqmin] border">
+      <div style={boxStyle} className={craftFrameCls}>
         <CraftNetSpeedWidget
           unitMode={(String(el.config.unitMode || 'Mbps') as NetUnitMode) || 'Mbps'}
           refreshSeconds={Number(el.config.refreshSeconds) || 2}
           showPingChart={el.config.showPingChart !== false}
           accentColor={accent}
-          compact={true}
         />
       </div>
     );
@@ -1591,11 +1839,22 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
   if (el.capabilityKey === 'photo-album') {
     return (
       <div
-        style={boxStyle}
-        className="flex h-full w-full flex-col items-center justify-center rounded-[2.6cqmin] border p-[2cqmin] text-white backdrop-blur-md"
+        style={{ ...boxStyle, padding: 'min(7cqmin, 4cqw)' }}
+        className={`flex h-full w-full flex-col items-center justify-center overflow-hidden ${
+          isFullCanvas ? 'border-0' : 'border'
+        } text-white backdrop-blur-md [container-type:size]`}
       >
-        <ImageIcon className="h-[6.5cqmin] w-[6.5cqmin]" style={{ color: accent }} />
-        <div className="mt-[1cqmin] truncate font-semibold" style={{ fontSize: '2.8cqmin' }}>
+        <ImageIcon
+          style={{
+            color: accent,
+            width: 'min(24cqmin, 14cqw)',
+            height: 'min(24cqmin, 14cqw)',
+          }}
+        />
+        <div
+          className="max-w-full truncate font-semibold"
+          style={{ fontSize: 'min(10.5cqmin, 5.8cqw)', marginTop: 'min(4cqmin, 2cqw)' }}
+        >
           {String(el.config.caption || '电子相册')}
         </div>
       </div>
@@ -1605,15 +1864,28 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
   // pomodoro / countdown-timer / system-monitor fallback
   return (
     <div
-      style={boxStyle}
-      className="flex h-full w-full items-center gap-[2.2cqmin] rounded-[2.6cqmin] border px-[3cqmin] py-[2cqmin] text-white backdrop-blur-md"
+      style={{
+        ...boxStyle,
+        padding: 'min(7cqmin, 3.5cqw) min(10cqmin, 4.8cqw)',
+        gap: 'min(7.5cqmin, 4cqw)',
+      }}
+      className={`flex h-full w-full items-center overflow-hidden ${
+        isFullCanvas ? 'border-0' : 'border'
+      } text-white backdrop-blur-md [container-type:size]`}
     >
-      <Timer className="h-[6cqmin] w-[6cqmin] shrink-0" style={{ color: accent }} />
-      <div className="min-w-0">
-        <div className="truncate text-white/75" style={{ fontSize: '2.6cqmin' }}>
+      <Timer
+        className="shrink-0"
+        style={{
+          color: accent,
+          width: 'min(24cqmin, 12cqw)',
+          height: 'min(24cqmin, 12cqw)',
+        }}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-white/75" style={{ fontSize: 'min(10cqmin, 5cqw)' }}>
           {el.pluginName}
         </div>
-        <div className="font-mono-tabular font-bold" style={{ fontSize: '4.8cqmin' }}>
+        <div className="truncate font-mono-tabular font-bold" style={{ fontSize: 'min(19cqmin, 9.5cqw)' }}>
           {el.capabilityKey === 'pomodoro'
             ? `${String(el.config.focusMinutes || 25)}:00`
             : el.capabilityKey === 'countdown-timer'
@@ -1623,7 +1895,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number }> = ({ el, ti
       </div>
     </div>
   );
-};
+});
 
 interface EditorArtworkRendererProps {
   paused?: boolean;
@@ -1832,16 +2104,71 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
             >
               {el.style === 'analog' ? (
                 <AnalogClockSvg el={el} live={liveTick} now={now} />
-              ) : el.part === 'hour' ? (
-                <span className="font-mono-tabular">{hh}</span>
-              ) : el.part === 'minute' ? (
-                <span className="font-mono-tabular">{mm}</span>
-              ) : el.part === 'second' ? (
-                <span className="font-mono-tabular">{ss}</span>
+              ) : el.part === 'hour' || el.part === 'minute' || el.part === 'second' ? (
+                <span className="font-mono-tabular">{formatClockElementText(el, h, m, s)}</span>
               ) : el.style === 'flip' ? (
-                <FlipClock hours={hh} minutes={mm} seconds={ss}
-                  showSeconds={el.sec && el.part !== 'hm'} period={el.h24 ? undefined : ap}
-                  portrait={portrait} animate={liveTick && !paused} />
+                <FlipClock
+                  hours={hh}
+                  minutes={mm}
+                  seconds={ss}
+                  showSeconds={el.sec && el.part !== 'hm'}
+                  period={el.h24 ? undefined : ap}
+                  portrait={portrait}
+                  animate={liveTick && !paused}
+                />
+              ) : el.style === 'roller' ? (
+                <RollerClock
+                  hours={hh}
+                  minutes={mm}
+                  seconds={ss}
+                  showSeconds={el.sec && el.part !== 'hm'}
+                  period={el.h24 ? undefined : ap}
+                  animate={liveTick && !paused}
+                />
+              ) : el.style === 'segment' ? (
+                <SegmentClock
+                  hours={hh}
+                  minutes={mm}
+                  seconds={ss}
+                  showSeconds={el.sec && el.part !== 'hm'}
+                  period={el.h24 ? undefined : ap}
+                />
+              ) : el.style === 'flip-dark' ? (
+                <FlipDarkClock
+                  hours={hh}
+                  minutes={mm}
+                  seconds={ss}
+                  showSeconds={el.sec && el.part !== 'hm'}
+                  period={el.h24 ? undefined : ap}
+                  animate={liveTick && !paused}
+                />
+              ) : el.style === 'flip-light' ? (
+                <FlipLightCapsuleClock
+                  hours={hh}
+                  minutes={mm}
+                  seconds={ss}
+                  showSeconds={el.sec && el.part !== 'hm'}
+                  period={el.h24 ? undefined : ap}
+                  animate={liveTick && !paused}
+                />
+              ) : el.style === 'split-card' ? (
+                (() => {
+                  const cal = getZonedCalendarParts(el.tz, liveTick, now);
+                  return (
+                    <SplitCalendarClock
+                      hours={hh}
+                      minutes={mm}
+                      seconds={ss}
+                      showSeconds={el.sec && el.part !== 'hm'}
+                      period={el.h24 ? undefined : ap}
+                      weekdayName={cal.weekdayName}
+                      dayNum={cal.dayNum}
+                      monthName={cal.monthName}
+                    />
+                  );
+                })()
+              ) : el.format ? (
+                <span className="font-mono-tabular">{formatClockElementText(el, h, m, s)}</span>
               ) : (
                 <div className={`flex items-baseline gap-[0.15em] ${portrait ? 'flex-col items-center leading-none' : ''}`}>
                   <span>
@@ -2178,7 +2505,9 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
               }}
               {...handlers}
             >
-              <WidgetNode el={el} tickPhase={tickPhase} now={now} />
+              <div className={interactive ? 'pointer-events-none h-full w-full' : 'h-full w-full'}>
+                <WidgetNode el={el} tickPhase={tickPhase} now={now} />
+              </div>
             </div>
           );
         }
@@ -2196,7 +2525,13 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
             }}
             {...handlers}
           >
-            <PluginNode el={el} tickPhase={tickPhase} />
+            <div className={interactive ? 'pointer-events-none h-full w-full' : 'h-full w-full'}>
+              <PluginNode
+                el={el}
+                tickPhase={el.capabilityKey === 'music-info' ? tickPhase : 0}
+                paused={paused || !playMotion}
+              />
+            </div>
           </div>
         );
       })}

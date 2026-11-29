@@ -2165,12 +2165,7 @@ export function createBlankEditorProject(
   const primarySize = editorSizeForDevice(device);
 
   const tpl = options?.template;
-  const master = tpl
-    ? tpl.buildElements(isPortrait)
-    : [
-        makeElement('clock', { size: isPortrait ? 28 : 36 }) as ClockElement,
-        makeElement('date', { a: 'bc', y: isPortrait ? -12 : -10, size: isPortrait ? 5.5 : 7, alpha: 0.78 }) as DateElement,
-      ];
+  const master = tpl ? tpl.buildElements(isPortrait) : [];
 
   const bg: BgConfig = {
     kind: 'style',
@@ -2276,6 +2271,12 @@ export function ensureEditorProjectFromTheme(
     base.master = [makeElement('clock', { style: 'flip', size: 32, color: '#FFF7ED' })];
   } else if (theme.clockStyle === 'minimal-warm') {
     base.master = [makeElement('clock', { style: 'minimal', size: 32, color: '#ffffff' })];
+  } else if (theme.clockStyle) {
+    const isPortrait = device.orientation === 'portrait';
+    base.master = [
+      makeElement('clock', { size: isPortrait ? 28 : 36 }) as ClockElement,
+      makeElement('date', { a: 'bc', y: isPortrait ? -12 : -10, size: isPortrait ? 5.5 : 7, alpha: 0.78 }) as DateElement,
+    ];
   }
 
   base.template_id = theme.id;

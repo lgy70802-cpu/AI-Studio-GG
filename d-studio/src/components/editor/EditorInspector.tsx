@@ -55,6 +55,7 @@ import {
   AnchorPoint,
   BgConfig,
   ClockElement,
+  ClockPartKind,
   DateElement,
   DatePartKind,
   EditorElement,
@@ -70,6 +71,15 @@ import {
   WidgetElement,
 } from '../../types/editor';
 import { getLayoutElements, isElementHidden } from './EditorArtworkRenderer';
+import {
+  getClockFormatOptions,
+  getClockPartTitle,
+  getDateFormatOptions,
+  getDatePartTitle,
+  getDefaultClockFormat,
+  getDefaultDateFormat,
+  inferClockFlagsFromFormat,
+} from '../../utils/dateTimeFormats';
 
 const ANCHORS: AnchorPoint[] = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 const QUICK_COLORS = [
@@ -874,9 +884,33 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
 
   const kindLabel = single
     ? single.kind === 'clock'
-      ? '时钟'
+      ? (single as ClockElement).style === 'analog'
+        ? '表盘时钟'
+        : (single as ClockElement).part === 'hour'
+          ? '小时'
+          : (single as ClockElement).part === 'minute'
+            ? '分钟'
+            : (single as ClockElement).part === 'second'
+              ? '秒钟'
+              : (single as ClockElement).part === 'hm'
+                ? '时分'
+                : '时分秒'
       : single.kind === 'date'
-        ? '日期'
+        ? (single as DateElement).part === 'year'
+          ? '年'
+          : (single as DateElement).part === 'month'
+            ? '月'
+            : (single as DateElement).part === 'day'
+              ? '日'
+              : (single as DateElement).part === 'weekday'
+                ? '星期'
+                : (single as DateElement).part === 'lunar'
+                  ? '农历'
+                  : (single as DateElement).part === 'ampm'
+                    ? 'AM/PM'
+                    : (single as DateElement).part === 'ymd'
+                      ? '年月日'
+                      : '日期'
         : single.kind === 'text'
           ? '文字'
           : single.kind === 'image'
@@ -1865,219 +1899,268 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                 </div>
               )}
 
-              {single.kind === 'clock' && (
-                <div className="space-y-2.5">
-                  <div className="text-[11px] font-bold tracking-wider text-[#6B6880]">
-                    时钟样式与时区
-                  </div>
-                  <div className="grid grid-cols-4 gap-1 rounded-xl border border-[#E6E4F2] bg-[#F5F4FA] p-1 text-[11px] font-semibold">
-                    {[
-                      { id: 'digital', label: '数字' },
-                      { id: 'flip', label: '翻页' },
-                      { id: 'minimal', label: '极简' },
-                      { id: 'analog', label: '表盘' },
-                    ].map((st) => (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() =>
-                          onMutateSelected((el) => ({ ...el, style: st.id } as EditorElement))
-                        }
-                        className={`rounded-lg py-1 transition-colors ${
-                          (single as ClockElement).style === st.id
-                            ? 'bg-white text-[#5E45F8] shadow-xs'
-                            : 'text-[#6B6880]'
-                        }`}
-                      >
-                        {st.label}
-                      </button>
-                    ))}
-                  </div>
+              {single.kind === 'clock' && (() => {
+                const clk = single as ClockElement;
+                const clkPart: ClockPartKind = clk.part || 'hms';
+                const clkFormatOptions = getClockFormatOptions(clkPart);
+                const activeClockFormat = getDefaultClockFormat(clk);
+                const isSingleUnit =
+                  clkPart === 'hour' || clkPart === 'minute' || clkPart === 'second';
+                const isVisualPreset =
+                  clk.style === 'flip' ||
+                  clk.style === 'roller' ||
+                  clk.style === 'segment' ||
+                  clk.style === 'flip-dark' ||
+                  clk.style === 'flip-light' ||
+                  clk.style === 'split-card';
+                return (
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] font-bold tracking-wider text-[#6B6880]">
+                      {clk.style === 'analog' ? '表盘样式与时区' : getClockPartTitle(clkPart)}
+                    </div>
+                    {!isSingleUnit && (
+                      <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#E6E4F2] bg-[#F5F4FA] p-1 text-[10.5px] font-semibold">
+                        {[
+                          { id: 'digital', label: '数字' },
+                          { id: 'roller', label: '滚轮' },
+                          { id: 'segment', label: '数码管' },
+                          { id: 'flip-dark', label: '翻页黑卡' },
+                          { id: 'flip-light', label: '白卡胶囊' },
+                          { id: 'split-card', label: '双色日历' },
+                          { id: 'flip', label: '经典翻页' },
+                          { id: 'minimal', label: '极简' },
+                          { id: 'analog', label: '表盘' },
+                        ].map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() =>
+                              onMutateSelected((el) => ({
+                                ...el,
+                                style: st.id,
+                                ...(st.id === 'analog' ? { part: 'hms', format: undefined } : {}),
+                                ...(st.id !== 'digital' && st.id !== 'minimal'
+                                  ? { format: undefined }
+                                  : {}),
+                              } as EditorElement))
+                            }
+                            className={`rounded-lg py-1 transition-colors ${
+                              clk.style === st.id
+                                ? 'bg-white text-[#5E45F8] shadow-xs'
+                                : 'text-[#6B6880]'
+                            }`}
+                          >
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
-                  {(single as ClockElement).style === 'analog' ? (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-[#56526B]">表盘刻度</span>
-                        <select
-                          value={(single as ClockElement).dial || 'tick'}
-                          onChange={(e) =>
-                            onMutateSelected((el) => ({ ...el, dial: e.target.value } as EditorElement))
-                          }
-                          className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
-                        >
-                          <option value="tick">精细刻度</option>
-                          <option value="dot">圆点标记</option>
-                          <option value="num">阿拉伯数字</option>
-                          <option value="roman">罗马数字</option>
-                          <option value="bare">极简无刻度</option>
-                        </select>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-[#56526B]">指针形状</span>
-                        <select
-                          value={(single as ClockElement).hands || 'line'}
-                          onChange={(e) =>
-                            onMutateSelected((el) => ({ ...el, hands: e.target.value } as EditorElement))
-                          }
-                          className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
-                        >
-                          <option value="line">经典细线</option>
-                          <option value="round">圆润粗针</option>
-                          <option value="taper">剑形锥针</option>
-                        </select>
-                      </div>
-                      <label className="flex items-center justify-between text-[11.5px]">
-                        <span>显示外圈表壳</span>
-                        <input
-                          type="checkbox"
-                          className="accent-[#5E45F8]"
-                          checked={(single as ClockElement).ring !== false}
-                          onChange={(e) =>
-                            onMutateSelected((el) => ({ ...el, ring: e.target.checked } as EditorElement))
-                          }
-                        />
-                      </label>
-                      <div className="space-y-1.5 rounded-xl border border-[#E6E4F2] bg-[#F8F7FC] p-2.5">
+                    {clk.style === 'analog' ? (
+                      <>
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-[#56526B]">秒针 / 点缀色</span>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono-tabular text-[10.5px] text-[#6B6880]">
-                              {((single as ClockElement).accent || '#ff6a4d').toUpperCase()}
-                            </span>
-                            <input
-                              type="color"
-                              value={(single as ClockElement).accent || '#ff6a4d'}
-                              aria-label="模拟时钟点缀色"
-                              onChange={(e) =>
-                                onMutateSelected((el) => ({ ...el, accent: e.target.value } as EditorElement))
-                              }
-                              className="h-6 w-8 cursor-pointer rounded border border-[#E6E4F2]"
-                            />
-                          </div>
+                          <span className="text-[11px] text-[#56526B]">表盘刻度</span>
+                          <select
+                            value={clk.dial || 'tick'}
+                            onChange={(e) =>
+                              onMutateSelected((el) => ({ ...el, dial: e.target.value } as EditorElement))
+                            }
+                            className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
+                          >
+                            <option value="tick">精细刻度</option>
+                            <option value="dot">圆点标记</option>
+                            <option value="num">阿拉伯数字</option>
+                            <option value="roman">罗马数字</option>
+                            <option value="bare">极简无刻度</option>
+                          </select>
                         </div>
-                        {extractedPalette.length > 0 && (
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-semibold text-[#5E45F8]">背景推荐色</span>
-                            <div className="flex items-center gap-1">
-                              {extractedPalette.map((c) => (
-                                <button
-                                  key={c}
-                                  type="button"
-                                  onClick={() =>
-                                    onMutateSelected((el) => ({ ...el, accent: c } as EditorElement))
-                                  }
-                                  className="h-4 w-4 rounded-full border border-white shadow-xs"
-                                  style={{ backgroundColor: c }}
-                                />
-                              ))}
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] text-[#56526B]">指针形状</span>
+                          <select
+                            value={clk.hands || 'line'}
+                            onChange={(e) =>
+                              onMutateSelected((el) => ({ ...el, hands: e.target.value } as EditorElement))
+                            }
+                            className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
+                          >
+                            <option value="line">经典细线</option>
+                            <option value="round">圆润粗针</option>
+                            <option value="taper">剑形锥针</option>
+                          </select>
+                        </div>
+                        <label className="flex items-center justify-between text-[11.5px]">
+                          <span>显示外圈表壳</span>
+                          <input
+                            type="checkbox"
+                            className="accent-[#5E45F8]"
+                            checked={clk.ring !== false}
+                            onChange={(e) =>
+                              onMutateSelected((el) => ({ ...el, ring: e.target.checked } as EditorElement))
+                            }
+                          />
+                        </label>
+                        <div className="space-y-1.5 rounded-xl border border-[#E6E4F2] bg-[#F8F7FC] p-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-semibold text-[#56526B]">秒针 / 点缀色</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono-tabular text-[10.5px] text-[#6B6880]">
+                                {(clk.accent || '#ff6a4d').toUpperCase()}
+                              </span>
+                              <input
+                                type="color"
+                                value={clk.accent || '#ff6a4d'}
+                                aria-label="模拟时钟点缀色"
+                                onChange={(e) =>
+                                  onMutateSelected((el) => ({ ...el, accent: e.target.value } as EditorElement))
+                                }
+                                className="h-6 w-8 cursor-pointer rounded border border-[#E6E4F2]"
+                              />
                             </div>
                           </div>
+                          {extractedPalette.length > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold text-[#5E45F8]">背景推荐色</span>
+                              <div className="flex items-center gap-1">
+                                {extractedPalette.map((c) => (
+                                  <button
+                                    key={c}
+                                    type="button"
+                                    onClick={() =>
+                                      onMutateSelected((el) => ({ ...el, accent: c } as EditorElement))
+                                    }
+                                    className="h-4 w-4 rounded-full border border-white shadow-xs"
+                                    style={{ backgroundColor: c }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <label className="flex items-center justify-between text-[11.5px]">
+                          <span>显示秒针</span>
+                          <input
+                            type="checkbox"
+                            className="accent-[#5E45F8]"
+                            checked={clk.sec}
+                            onChange={(e) =>
+                              onMutateSelected((el) => ({ ...el, sec: e.target.checked } as EditorElement))
+                            }
+                          />
+                        </label>
+                      </>
+                    ) : (
+                      <>
+                        {!isVisualPreset && (
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] text-[#56526B]">拆分子项格式</span>
+                            </div>
+                            <select
+                              value={activeClockFormat}
+                              onChange={(e) => {
+                                const nextFmt = e.target.value;
+                                const flags = inferClockFlagsFromFormat(nextFmt);
+                                onMutateSelected((el) => ({
+                                  ...el,
+                                  format: nextFmt,
+                                  ...(flags.h24 !== undefined ? { h24: flags.h24 } : {}),
+                                  ...(flags.sec !== undefined ? { sec: flags.sec } : {}),
+                                } as EditorElement));
+                              }}
+                              className="w-full rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2.5 py-1.5 text-[11.5px]"
+                            >
+                              {clkFormatOptions.map((opt) => (
+                                <option key={opt.id} value={opt.id}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         )}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-[#56526B]">独立拆分模块</span>
-                        <select
-                          value={(single as ClockElement).part || 'hms'}
-                          onChange={(e) =>
-                            onMutateSelected((el) => ({ ...el, part: e.target.value } as EditorElement))
-                          }
-                          className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
-                        >
-                          <option value="hms">完整时分秒</option>
-                          <option value="hm">时分组合</option>
-                          <option value="hour">仅小时</option>
-                          <option value="minute">仅分钟</option>
-                          <option value="second">仅秒钟</option>
-                        </select>
-                      </div>
-                      <label className="flex items-center justify-between text-[11.5px]">
-                        <span>24 小时制</span>
-                        <input
-                          type="checkbox"
-                          className="accent-[#5E45F8]"
-                          checked={(single as ClockElement).h24}
-                          onChange={(e) =>
-                            onMutateSelected((el) => ({ ...el, h24: e.target.checked } as EditorElement))
-                          }
-                        />
-                      </label>
-                    </>
-                  )}
+                        {isVisualPreset && (
+                          <>
+                            <label className="flex items-center justify-between text-[11.5px]">
+                              <span>24 小时制</span>
+                              <input
+                                type="checkbox"
+                                className="accent-[#5E45F8]"
+                                checked={clk.h24}
+                                onChange={(e) =>
+                                  onMutateSelected((el) => ({ ...el, h24: e.target.checked } as EditorElement))
+                                }
+                              />
+                            </label>
+                            {clkPart !== 'hm' && (
+                              <label className="flex items-center justify-between text-[11.5px]">
+                                <span>显示秒数</span>
+                                <input
+                                  type="checkbox"
+                                  className="accent-[#5E45F8]"
+                                  checked={clk.sec}
+                                  onChange={(e) =>
+                                    onMutateSelected((el) => ({ ...el, sec: e.target.checked } as EditorElement))
+                                  }
+                                />
+                              </label>
+                            )}
+                          </>
+                        )}
+                      </>
+                    )}
 
-                  <label className="flex items-center justify-between text-[11.5px]">
-                    <span>显示秒数 / 秒针</span>
-                    <input
-                      type="checkbox"
-                      className="accent-[#5E45F8]"
-                      checked={(single as ClockElement).sec}
-                      onChange={(e) =>
-                        onMutateSelected((el) => ({ ...el, sec: e.target.checked } as EditorElement))
-                      }
-                    />
-                  </label>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] text-[#56526B]">时区绑定</span>
+                      <select
+                        value={clk.tz}
+                        onChange={(e) =>
+                          onMutateSelected((el) => ({ ...el, tz: e.target.value } as EditorElement))
+                        }
+                        className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
+                      >
+                        {EDITOR_TIMEZONES.map((z) => (
+                          <option key={z.id} value={z.id}>
+                            {z.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                );
+              })()}
 
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-[#56526B]">时区绑定</span>
-                    <select
-                      value={(single as ClockElement).tz}
-                      onChange={(e) =>
-                        onMutateSelected((el) => ({ ...el, tz: e.target.value } as EditorElement))
-                      }
-                      className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
-                    >
-                      {EDITOR_TIMEZONES.map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {z.label}
-                        </option>
-                      ))}
-                    </select>
+              {single.kind === 'date' && (() => {
+                const dt = single as DateElement;
+                const part: DatePartKind = dt.part || 'full';
+                const formatOptions = getDateFormatOptions(part);
+                const activeFormat = getDefaultDateFormat(dt);
+                return (
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] font-bold tracking-wider text-[#6B6880]">
+                      {getDatePartTitle(part)}
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-[#56526B]">拆分子项格式</span>
+                      <select
+                        value={activeFormat}
+                        onChange={(e) => {
+                          const nextFormat = e.target.value;
+                          onMutateSelected((el) => ({
+                            ...el,
+                            format: nextFormat,
+                          } as EditorElement));
+                        }}
+                        className="w-full rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2.5 py-1.5 text-[11.5px]"
+                      >
+                        {formatOptions.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                </div>
-              )}
-
-              {single.kind === 'date' && (
-                <div className="space-y-2.5">
-                  <div className="text-[11px] font-bold tracking-wider text-[#6B6880]">
-                    日期模块与格式
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-[#56526B]">拆分子项</span>
-                    <select
-                      value={(single as DateElement).part || 'full'}
-                      onChange={(e) =>
-                        onMutateSelected((el) => ({
-                          ...el,
-                          part: e.target.value as DatePartKind,
-                        } as EditorElement))
-                      }
-                      className="rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2 py-1 text-[11px]"
-                    >
-                      <option value="full">完整日期与星期</option>
-                      <option value="ymd">仅年月日</option>
-                      <option value="weekday">仅星期</option>
-                      <option value="ampm">仅 AM / PM</option>
-                    </select>
-                  </div>
-                  <select
-                    value={(single as DateElement).fmt}
-                    onChange={(e) =>
-                      onMutateSelected((el) => ({
-                        ...el,
-                        fmt: Number(e.target.value) as 0 | 1 | 2 | 3,
-                      } as EditorElement))
-                    }
-                    className="w-full rounded-lg border border-[#E6E4F2] bg-[#F8F7FC] px-2.5 py-1.5 text-[11.5px]"
-                  >
-                    <option value={0}>中文日期 (10月30日 周五)</option>
-                    <option value={1}>英文完整 (FRIDAY · OCTOBER 30)</option>
-                    <option value={2}>数字标准 (2026-10-30)</option>
-                    <option value={3}>极简短格式 (10.30 FRI)</option>
-                  </select>
-                </div>
-              )}
+                );
+              })()}
 
               {single.kind === 'image' && (() => {
                 const imgEl = single as ImageElement;
