@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   Check,
   CheckSquare,
+  ChevronDown,
   Edit3,
   FolderOpen,
   History,
@@ -41,7 +42,7 @@ interface LibraryManagerViewProps {
   onApplyTheme: (theme: ThemeItem) => void;
   onToggleFavorite: (id: string) => void;
   onTogglePlaylist: (id: string) => void;
-  onImportLocalThemes: (items: ThemeItem[]) => void;
+  onImportLocalThemes: (items: ThemeItem[]) => ThemeItem[];
   onRenameTheme: (id: string, nextName: string) => void;
   onRemoveFromLibrary: (ids: string[]) => void;
   onBatchFavorite: (ids: string[]) => void;
@@ -57,6 +58,14 @@ const SOURCE_LABELS: Record<ThemeSource, string> = {
   custom: '创作自制',
   local: '本地导入',
 };
+
+const SIZE_FILTER_OPTIONS = {
+  fit: '适配当前屏幕',
+  direction: '当前屏幕同向',
+  all: '全部素材',
+} as const;
+type SizeFilter = keyof typeof SIZE_FILTER_OPTIONS;
+const LIBRARY_BATCH_SIZE = 30;
 
 async function readImage(file: File) {
   if (file.size > 50 * 1024 * 1024) throw new Error('超过 50 MiB');
@@ -97,12 +106,10 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   onNavigateOnline,
   onNotify,
 }) => {
-  const [sizeFilter, setSizeFilter] = useState<'exact' | 'direction' | 'all'>('exact');
-  const nextSizeFilter = {
-    exact: { mode: 'direction' as const, label: '显示同向' },
-    direction: { mode: 'all' as const, label: '显示全部' },
-    all: { mode: 'exact' as const, label: '显示当前' },
-  }[sizeFilter];
+  const [sizeFilter, setSizeFilter] = useState<SizeFilter>('fit');
+  const [visibleLimit, setVisibleLimit] = useState(LIBRARY_BATCH_SIZE);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const currentDevice = useRef(activeDevice);
   const [sourceFilter, setSourceFilter] = useState<'all' | ThemeSource>(() => readPreferences().sourceFilter ?? 'all');
   const [onlyFavs, setOnlyFavs] = useState(() => Boolean(readPreferences().onlyFavs));
   const [librarySort, setLibrarySort] = useState<'frequent' | 'newest-added' | 'most-used'>(() => readPreferences().librarySort ?? 'frequent');
@@ -115,13 +122,17 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const [batchMode, setBatchMode] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
   useEffect(() => {
-    setSizeFilter('exact');
+    currentDevice.current = activeDevice;
+    setSizeFilter('fit');
     setBatchSelectedIds([]);
     setPreviewItem(null);
   }, [activeDevice.id, activeDevice.serial, activeDevice.orientation, activeDevice.nativeWidth, activeDevice.nativeHeight]);
   useEffect(() => {
     setBatchSelectedIds([]);
   }, [sizeFilter, sourceFilter, categoryFilter, onlyFavs, searchQuery]);
+  useEffect(() => {
+    setVisibleLimit(LIBRARY_BATCH_SIZE);
+  }, [sizeFilter, sourceFilter, categoryFilter, onlyFavs, searchQuery, librarySort, activeDevice.orientation, activeDevice.id]);
   const [targetPlaylistId, setTargetPlaylistId] = useState<string>(activePlaylistId || '');
 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
@@ -175,6 +186,21 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
         return (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0);
       });
   }, [libraryItems, categoryFilter, sourceFilter, onlyFavs, librarySort, sizeFilter, activeDevice]);
+
+  const visibleItems = filtered.slice(0, visibleLimit);
+  const hasMoreItems = visibleLimit < filtered.length;
+
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!hasMoreItems || !sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      setVisibleLimit(limit => limit + LIBRARY_BATCH_SIZE);
+    }, { rootMargin: '160px 0px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreItems, visibleLimit]);
 
   const getCardSubtitleExtra = (item: ThemeItem) => {
     const srcTag = SOURCE_LABELS[item.source ?? 'official'];
@@ -244,7 +270,12 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
         });
       }
       if (created.length > 0) {
-        onImportLocalThemes(created);
+        const added = onImportLocalThemes(created);
+        const device = currentDevice.current;
+        setSizeFilter(current => {
+          if (current === 'all' || added.every(item => matchesDeviceSize(item, device, current))) return current;
+          return added.every(item => matchesDeviceSize(item, device, 'direction')) ? 'direction' : 'all';
+        });
       }
       if (failed.length) onNotify('部分文件未导入：' + failed.join('、'));
     } catch {
@@ -332,7 +363,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
             <h2 className="text-[20px] font-bold tracking-tight text-[#1A172B]">我的资源库</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12.5px] text-[#7A7690]">
               <span>
-                共 <strong className="font-mono-tabular text-[#1A172B]">{stats.total}</strong> 项个人素材 · {sizeFilter === 'exact' ? '当前尺寸' : sizeFilter === 'direction' ? '同向' : '全部尺寸'} {filtered.length} 项
+                共 <strong className="font-mono-tabular text-[#1A172B]">{stats.total}</strong> 项个人素材 · {sizeFilter === 'fit' ? '适配' : sizeFilter === 'direction' ? '同向' : '全部'} {filtered.length} 项
               </span>
               <span aria-hidden="true">·</span>
               <span>已收藏 {stats.favCount} 项</span>
@@ -480,11 +511,19 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
               <Star className="h-3.5 w-3.5" fill={onlyFavs ? 'currentColor' : 'none'} />
               <span>仅看收藏</span>
             </button>
-            <button type="button" aria-label={nextSizeFilter.label} onClick={() => setSizeFilter(nextSizeFilter.mode)}
-              title="依次切换当前尺寸、同向素材和全部尺寸"
-              className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-[12px] font-semibold transition-colors ${sizeFilter !== 'exact' ? 'bg-[#EFEBFD] text-[#5E45F8]' : 'bg-[#F5F4FA] text-[#6B6880] hover:bg-[#EFEBFD]'}`}>
-              {nextSizeFilter.label}
-            </button>
+            <div className="relative">
+              <select
+                aria-label="素材显示范围"
+                value={sizeFilter}
+                onChange={(event) => setSizeFilter(event.target.value as SizeFilter)}
+                className={`cursor-pointer appearance-none rounded-xl py-2.5 pl-3 pr-8 text-[12px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#5E45F8] ${sizeFilter !== 'fit' ? 'bg-[#EFEBFD] text-[#5E45F8]' : 'bg-[#F5F4FA] text-[#6B6880] hover:bg-[#EFEBFD]'}`}
+              >
+                {Object.entries(SIZE_FILTER_OPTIONS).map(([mode, label]) => (
+                  <option key={mode} value={mode}>{label}</option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6880]" />
+            </div>
           </div>
         </div>
       </div>
@@ -594,12 +633,12 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
         <div className="flex flex-col items-center justify-center rounded-[24px] border border-dashed border-[#DAD6F0] bg-white/85 px-6 py-16 text-center">
           <FolderOpen className="h-10 w-10 text-[#9C94C9]" />
           <h3 className="mt-3 text-[16px] font-bold text-[#1A172B]">
-            {hasFilters ? '当前筛选条件下暂无匹配素材' : sizeFilter !== 'all' && libraryItems.length > 0 ? '当前尺寸下暂无适配素材' : '我的资源库暂无内容'}
+            {hasFilters ? '当前筛选条件下暂无匹配素材' : sizeFilter !== 'all' && libraryItems.length > 0 ? '当前显示范围内暂无素材' : '我的资源库暂无内容'}
           </h3>
           <p className="mt-1 max-w-md text-[13px] text-[#7A7690]">
             {hasFilters
               ? '你可以重置筛选条件查看全部已入库内容，或者导入新的本地图片素材。'
-              : sizeFilter !== 'all' && libraryItems.length > 0 ? '可切换“显示同向”或“显示全部”，查看其他尺寸的素材并进入编辑器适配。' : '支持拖拽或点击导入电脑里的壁纸图片，也可以前往在线资源广场下载官方时钟与主题。'}
+              : sizeFilter !== 'all' && libraryItems.length > 0 ? '可选择“当前屏幕同向”或“全部素材”，查看其他尺寸的素材并进入编辑器适配。' : '支持拖拽或点击导入电脑里的壁纸图片，也可以前往在线资源广场下载官方时钟与主题。'}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             {hasFilters && (
@@ -641,7 +680,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
               : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
           }`}
         >
-          {filtered.map((item) => {
+          {visibleItems.map((item) => {
             const selected = batchSelectedIds.includes(item.id);
             return (
               <button
@@ -666,6 +705,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                   className="h-full w-full"
                   showClock={true}
                   compact={true}
+                  staticPreview
                   portrait={isPortrait}
                 />
                 <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-[#12092E]/85 via-[#12092E]/30 to-[#12092E]/65 p-2.5">
@@ -693,11 +733,12 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
         </div>
       ) : isPortrait ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-          {filtered.map((item) => (
+          {visibleItems.map((item) => (
             <PortraitPosterCard
               key={item.id}
               item={item}
               activeDevice={activeDevice}
+              staticPreview
               isCurrent={item.id === activeTheme.id}
               onApply={onApplyTheme}
               onToggleFavorite={onToggleFavorite}
@@ -715,11 +756,12 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => (
+          {visibleItems.map((item) => (
             <LandscapePosterCard
               key={item.id}
               item={item}
               activeDevice={activeDevice}
+              staticPreview
               isCurrent={item.id === activeTheme.id}
               onApply={onApplyTheme}
               onToggleFavorite={onToggleFavorite}
@@ -734,6 +776,15 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
               subtitleExtra={getCardSubtitleExtra(item)}
             />
           ))}
+        </div>
+      )}
+
+      {hasMoreItems && (
+        <div ref={loadMoreRef} className="flex justify-center py-2">
+          <button type="button" onClick={() => setVisibleLimit(limit => limit + LIBRARY_BATCH_SIZE)}
+            className="rounded-xl bg-[#F4F3FA] px-4 py-2 text-xs font-semibold text-[#5E45F8] hover:bg-[#EFEBFD]">
+            加载更多素材
+          </button>
         </div>
       )}
 

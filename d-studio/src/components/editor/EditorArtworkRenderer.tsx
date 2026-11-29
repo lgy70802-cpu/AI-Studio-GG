@@ -1589,6 +1589,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
     return (
       <div style={boxStyle} className={craftFrameCls}>
         <CraftLyricsWidget
+          paused={paused}
           songTitle={String(el.config.songTitle || 'Midnight City')}
           artist={String(el.config.artist || 'M83')}
           spectrumBars={Number(el.config.spectrumBars) || 20}
@@ -1634,6 +1635,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
     return (
       <div style={boxStyle} className={craftFrameCls}>
         <CraftStocksWidget
+          paused={paused}
           selectedSymbol={String(el.config.symbol || 'NVDA')}
           accentColor={accent}
           interactive={false}
@@ -1700,6 +1702,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
     return (
       <div style={boxStyle} className={craftFrameCls}>
         <FittedNixieClockWidget
+          paused={paused}
           colorHue={String(el.config.nixieHue || el.config.colorHue || 'amber') as NixieColorHue}
           showSeconds={el.config.showSeconds !== false}
           showDate={el.config.showDate !== false}
@@ -1713,6 +1716,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
     return (
       <div style={boxStyle} className={craftFrameCls}>
         <CraftCyberPetWidget
+          paused={paused}
           petName={String(el.config.petName || 'Mochi')}
           species={(String(el.config.petSpecies || 'mochi') as CyberPetSpecies) || 'mochi'}
           mood={(String(el.config.mood || 'happy') as CyberPetMood) || 'happy'}
@@ -1752,6 +1756,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
     return (
       <div style={boxStyle} className={craftFrameCls}>
         <CraftFlipClockWidget
+          paused={paused}
           shellStyle={(String(el.config.flipShellStyle || 'obsidian') as FlipShellStyle) || 'obsidian'}
           showSeconds={el.config.showSeconds !== false}
           showDate={el.config.showDate !== false}
@@ -1765,6 +1770,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
     return (
       <div style={boxStyle} className={craftFrameCls}>
         <CraftVuMeterWidget
+          paused={paused}
           backlightHue={(String(el.config.vuBacklight || 'warm-amber') as VuBacklightHue) || 'warm-amber'}
           sensitivity={(String(el.config.vuSensitivity || 'balanced') as VuSensitivity) || 'balanced'}
           deckLabel={String(el.config.deckLabel || 'MASTER STEREO')}
@@ -1827,6 +1833,7 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
     return (
       <div style={boxStyle} className={craftFrameCls}>
         <CraftNetSpeedWidget
+          paused={paused}
           unitMode={(String(el.config.unitMode || 'Mbps') as NetUnitMode) || 'Mbps'}
           refreshSeconds={Number(el.config.refreshSeconds) || 2}
           showPingChart={el.config.showPingChart !== false}
@@ -1897,8 +1904,14 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
   );
 });
 
+function managedVideoPoster(src?: string) {
+  const stem = src?.match(/^(https:\/\/media\.studio\.local\/[a-f0-9]{64})(?:\.compatible)?\.(?:mp4|mov|m4v|webm)$/i)?.[1];
+  return stem ? stem + '.video.jpg' : undefined;
+}
+
 interface EditorArtworkRendererProps {
   paused?: boolean;
+  lazyImages?: boolean;
   project: EditorThemeProject;
   layoutIndex?: number;
   liveTick?: boolean;
@@ -1927,6 +1940,7 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
   onChangeEditingText,
   onFinishEditingText,
   paused = false,
+  lazyImages = false,
 }) => {
   const [now, setNow] = useState(() => new Date());
   const [tickPhase, setTickPhase] = useState(1);
@@ -2000,18 +2014,25 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
                   }}
                 />
               ) : (
-                <div
-                  className="h-full w-full bg-black bg-center bg-no-repeat"
-                  style={{
-                    backgroundImage: bg.poster ? `url('${bg.poster}')` : undefined,
-                    backgroundSize:
-                      bg.fit === 'contain' ? 'contain' : bg.fit === 'stretch' ? '100% 100%' : 'cover',
-                  }}
-                />
+                <div className="h-full w-full bg-black">
+                  {(bg.poster || managedVideoPoster(bg.vurl)) && (
+                    <img
+                      src={bg.poster || managedVideoPoster(bg.vurl)}
+                      alt=""
+                      loading={lazyImages ? 'lazy' : undefined}
+                      decoding={lazyImages ? 'async' : undefined}
+                      onError={event => { event.currentTarget.style.visibility = 'hidden'; }}
+                      className="h-full w-full"
+                      style={{ objectFit: bg.fit === 'contain' ? 'contain' : bg.fit === 'stretch' ? 'fill' : 'cover' }}
+                    />
+                  )}
+                </div>
               )}
             </>
           )}
           {(bg.kind === 'style' || bg.kind === 'image') && (
+            lazyImages && bg.url ? <img src={bg.url} alt="" loading="lazy" decoding="async"
+              className="h-full w-full" style={{ objectFit: bg.fit === 'contain' ? 'contain' : bg.fit === 'stretch' ? 'fill' : 'cover' }} /> :
             <div
               className="h-full w-full bg-center bg-no-repeat"
               style={{
@@ -2299,6 +2320,8 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
             <img
               src={el.src}
               alt={el.sourceMeta?.name || ''}
+              loading={lazyImages ? 'lazy' : undefined}
+              decoding={lazyImages ? 'async' : undefined}
               draggable={false}
               className="block h-full w-full"
               style={{
@@ -2397,8 +2420,11 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
                 />
               ) : (
                 <img
-                  src={el.poster || ''}
+                  src={el.poster || managedVideoPoster(el.src)}
                   alt=""
+                  loading={lazyImages ? 'lazy' : undefined}
+                  decoding={lazyImages ? 'async' : undefined}
+                  onError={event => { event.currentTarget.style.visibility = 'hidden'; }}
                   draggable={false}
                   className="block h-full w-full"
                   style={{

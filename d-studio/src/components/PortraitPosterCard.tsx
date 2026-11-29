@@ -18,6 +18,7 @@ interface PortraitPosterCardProps {
   queueIndex?: number;
   onRemoveFromPlaylist?: (id: string) => void;
   subtitleExtra?: string;
+  staticPreview?: boolean;
 }
 
 export const PortraitPosterCard: React.FC<PortraitPosterCardProps> = ({
@@ -35,6 +36,7 @@ export const PortraitPosterCard: React.FC<PortraitPosterCardProps> = ({
   queueIndex,
   onRemoveFromPlaylist,
   subtitleExtra,
+  staticPreview,
 }) => {
   const aspectRatio = `${activeDevice.nativeHeight} / ${activeDevice.nativeWidth}`;
   const deviceShortName = activeDevice.name.split('·')[0].trim();
@@ -58,6 +60,7 @@ export const PortraitPosterCard: React.FC<PortraitPosterCardProps> = ({
           className="h-full w-full"
           showClock={true}
           compact={true}
+          staticPreview={staticPreview}
           portrait={true}
         />
       </button>

@@ -143,11 +143,13 @@ export const refreshCurrentMedia = (serial: string, themeId: string, portrait: b
 export const setCloseToTray = (enabled: boolean) => request<{ closeToTray: boolean }>("window-preferences", { enabled });
 export const renameDevice = (serial: string, name: string) => request<boolean>("device-rename", { serial, name });
 export interface CraftPluginEntry { Id: string; Name: string; Version: string; Author: string; Description?: string; Format?: string }
-export const craftCover = (pluginId: string, serial: string) => request<string>('craft-cover', { pluginId, serial });
+type CraftPreviewTarget = { model: string; portrait: boolean };
+export const craftCover = (pluginId: string, serial: string, target?: CraftPreviewTarget) => request<string>('craft-cover', { pluginId, serial, target });
 export const removeCraft = (pluginId: string) => request<boolean>('craft-remove', { pluginId });
 export const listCraftPlugins = () => request<CraftPluginEntry[]>('craft-list');
 export const importCraftPlugin = () => request<{ Entry: CraftPluginEntry; AlreadyImported: boolean } | null>('craft-import');
-export const previewCraftPlugin = (pluginId: string, serial: string, settings?: CraftSettings) => request<boolean>('craft-preview', { pluginId, serial, settings });
+export const previewCraftPlugin = (pluginId: string, serial: string, settings?: CraftSettings, target?: CraftPreviewTarget) =>
+  request<boolean>('craft-preview', { pluginId, serial, settings, target });
 export type CraftSettings = Record<string, boolean | string | number>;
 export const craftSettings = (pluginId: string) => request<CraftSettings>('craft-settings', { pluginId });
 export const configureCraft = (pluginId: string, settings: CraftSettings) => request<boolean>('craft-configure', { pluginId, settings });

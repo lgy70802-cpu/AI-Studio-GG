@@ -808,9 +808,16 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
 
       if (isVideo) {
         let url: string;
+        let poster: string | undefined;
         let dims: Awaited<ReturnType<typeof readVideoDimensions>>;
         try {
-          url = desktopMode ? (await importVideo(file, () => {})).videoUrl! : URL.createObjectURL(file);
+          if (desktopMode) {
+            const imported = await importVideo(file, () => {});
+            url = imported.videoUrl!;
+            poster = imported.thumbnailUrl;
+          } else {
+            url = URL.createObjectURL(file);
+          }
           dims = await readVideoDimensions(url);
         } catch (error) {
           onNotify(error instanceof Error ? error.message : '视频导入失败');
@@ -826,6 +833,7 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
               ...draft.bg,
               kind: 'video',
               vurl: url,
+              poster,
               vname: file.name,
               fit: 'cover',
               hide: false,
@@ -840,6 +848,7 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
                 ? ({
                     ...el,
                     src: url,
+                    poster,
                     w: box.w,
                     h: box.h,
                     ar: box.ar,
@@ -861,6 +870,7 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
           const box = computeImportMediaBox(dims.w, dims.h, canvasPxW, canvasPxH);
           const vidEl = makeElement('video', {
             src: url,
+            poster,
             w: box.w,
             h: box.h,
             size: box.size,

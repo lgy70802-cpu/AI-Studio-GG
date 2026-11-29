@@ -11,6 +11,7 @@ interface ThemeArtworkProps {
   className?: string;
   showClock?: boolean;
   compact?: boolean;
+  staticPreview?: boolean;
   fillDesktopFrame?: boolean;
   portrait?: boolean;
   liveTick?: boolean;
@@ -23,6 +24,7 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
   className = '',
   showClock = true,
   compact = false,
+  staticPreview = false,
   fillDesktopFrame = false,
   portrait = false,
   liveTick = false,
@@ -39,14 +41,15 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
   }, [theme.imageUrl]);
 
   useEffect(() => {
-    if (!liveTick || theme.editorProject || paused) return;
+    if (!liveTick || theme.editorProject || paused || staticPreview) return;
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
-  }, [liveTick, theme.editorProject, paused]);
+  }, [liveTick, theme.editorProject, paused, staticPreview]);
 
   if (theme.desktopStatic && !theme.editorProject) return (
     <div className={`relative overflow-hidden bg-black ${className}`}>
       {theme.imageUrl && <img src={compact && !fillDesktopFrame ? theme.thumbnailUrl ?? theme.imageUrl : theme.imageUrl} alt={theme.displayName}
+        loading={staticPreview ? 'lazy' : undefined} decoding={staticPreview ? 'async' : undefined}
         className={`block h-full w-full ${fillDesktopFrame ? "object-cover" : "object-contain"}`}
         style={{ filter: theme.desktopBrightness == null ? undefined : `brightness(${theme.desktopBrightness}%)` }} />}
     </div>
@@ -57,13 +60,14 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
     );
     const layoutIdx = matchedIdx >= 0 ? matchedIdx : 0;
     return (
-      <div className={`relative overflow-hidden select-none ${className}`}>
+      <div className={`relative overflow-hidden select-none ${staticPreview ? '[&_*]:[animation-play-state:paused]' : ''} ${className}`}>
         <EditorArtworkRenderer
           project={theme.editorProject}
-          paused={paused}
+          paused={paused || staticPreview}
           layoutIndex={layoutIndex ?? layoutIdx}
           liveTick={liveTick}
-          playMotion={showClock}
+          playMotion={showClock && !staticPreview}
+          lazyImages={staticPreview}
           interactive={false}
           className="h-full w-full"
         />
@@ -231,7 +235,9 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
     <div className={`relative overflow-hidden ${theme.imageUrl && !imgError ? 'bg-transparent' : 'bg-[#1A1436]'} ${className}`}>
       {theme.imageUrl && !imgError ? (
         <img
-          src={theme.imageUrl}
+          src={staticPreview ? theme.thumbnailUrl ?? theme.imageUrl : theme.imageUrl}
+          loading={staticPreview ? 'lazy' : undefined}
+          decoding={staticPreview ? 'async' : undefined}
           alt={theme.displayName}
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}

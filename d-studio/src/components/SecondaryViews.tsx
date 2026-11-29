@@ -114,7 +114,7 @@ interface SecondaryViewsProps {
   onReorderPlaylistItems: (playlistId: string, fromIndex: number, toIndex: number) => void;
   onApplyAllDuration: (playlistId: string, seconds: number) => void;
   onApplyItemDuration: (playlistId: string, themeId: string, seconds: number) => void;
-  onImportLocalThemes: (items: ThemeItem[]) => void;
+  onImportLocalThemes: (items: ThemeItem[]) => ThemeItem[];
   onRenameTheme: (id: string, nextName: string) => void;
   onRemoveFromLibrary: (ids: string[]) => void;
   onBatchFavorite: (ids: string[]) => void;

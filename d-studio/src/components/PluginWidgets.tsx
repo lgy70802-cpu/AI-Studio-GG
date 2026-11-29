@@ -44,6 +44,7 @@ export interface PomodoroRuntimeState {
 }
 
 interface PluginWidgetCardProps {
+  paused?: boolean;
   plugin: PluginItem;
   portrait?: boolean;
   thumbnailMode?: boolean;
@@ -90,6 +91,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
   plugin,
   portrait = false,
   thumbnailMode = false,
+  paused = false,
   interactive = false,
   now,
   tickPhase,
@@ -128,6 +130,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(4,12,28,0.55)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftAquariumWidget
+          paused={paused}
           fishCount={config.fishCount ?? 7}
           causticsIntensity={config.causticsIntensity ?? 0.6}
           bubbleSpeed={config.bubbleSpeed ?? 1.0}
@@ -155,6 +158,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(4,12,28,0.55)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftStocksWidget
+          paused={paused}
           selectedSymbol={config.stockSymbol ?? 'NVDA'}
           accentColor={accent}
           compact={compact}
@@ -180,6 +184,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(12,6,28,0.55)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftLyricsWidget
+          paused={paused}
           songTitle={config.songTitle ?? 'Midnight City'}
           artist={config.artist ?? 'M83'}
           spectrumBars={config.barCount ?? 20}
@@ -230,6 +235,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(8,6,22,0.55)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftCyberPetWidget
+          paused={paused}
           petName={config.petName ?? 'Mochi'}
           species={(config.petSpecies as CyberPetSpecies) ?? 'mochi'}
           mood={(config.petMood as CyberPetMood) ?? 'happy'}
@@ -254,6 +260,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(24,8,4,0.58)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftCampfireWidget
+          paused={paused}
           flameIntensity={config.flameIntensity ?? 'medium'}
           emberDensity={config.emberDensity ?? 'medium'}
           showSoundHint={config.showSoundHint !== false}
@@ -301,6 +308,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(6,8,18,0.62)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftFlipClockWidget
+          paused={paused}
           showSeconds={config.showSeconds !== false}
           use24Hour={config.use24Hour !== false}
           showDate={config.showDate !== false}
@@ -326,6 +334,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(12,10,4,0.6)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftVuMeterWidget
+          paused={paused}
           backlightHue={(config.vuBacklight as VuBacklightHue) ?? 'warm-amber'}
           sensitivity={(config.vuSensitivity as VuSensitivity) ?? 'balanced'}
           deckLabel={config.deckLabel ?? 'MASTER STEREO'}
@@ -445,6 +454,7 @@ export const PluginWidgetCard: React.FC<PluginWidgetCardProps> = ({
         className={`overflow-hidden ${frameShapeCls} shadow-[0_10px_28px_rgba(4,16,22,0.55)] ${scaleTransform} ${sizeCls}`}
       >
         <CraftNetSpeedWidget
+          paused={paused}
           unitMode={(config.unitMode as NetUnitMode) ?? 'Mbps'}
           refreshSeconds={config.refreshSeconds ?? 2}
           showPingChart={config.showPingChart !== false}
@@ -589,6 +599,7 @@ export const PluginThumbnailPreview: React.FC<PluginThumbnailPreviewProps> = ({
         <PluginWidgetCard
           plugin={plugin}
           thumbnailMode={true}
+          paused={!liveTick}
           now={now}
           tickPhase={tickPhase}
           pomodoroState={pomodoroState}

@@ -1,6 +1,14 @@
-param([string]$Version = '0.2.16', [string]$Iscc, [string]$UpdateBaseUrl, [string]$ReleaseNotesFile, [string]$BuiltinResourcesZip)
+param([string]$Version = '0.2.16', [string]$Iscc, [string]$UpdateBaseUrl, [string]$ReleaseNotesFile, [string]$BuiltinResourcesZip, [string]$OnlineCatalogUrl)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must have the form 0.2.0' }
+if ($OnlineCatalogUrl) {
+    $catalogUri = $null
+    if (![Uri]::TryCreate($OnlineCatalogUrl, [UriKind]::Absolute, [ref]$catalogUri) -or
+        $catalogUri.Scheme -ne 'https' -or $catalogUri.IsLoopback -or $catalogUri.UserInfo -or
+        $catalogUri.Query -or $catalogUri.Fragment) {
+        throw 'OnlineCatalogUrl must be an HTTPS catalog address without credentials, query parameters, or fragments'
+    }
+}
 Push-Location $PSScriptRoot
 try {
     npm --prefix d-studio run lint
@@ -21,6 +29,9 @@ try {
     if ($LASTEXITCODE) { throw 'Desktop publish failed' }
     New-Item -ItemType Directory -Force (Join-Path $app 'Web') | Out-Null
     Copy-Item d-studio/dist/* (Join-Path $app 'Web') -Recurse -Force
+    if ($OnlineCatalogUrl) {
+        $catalogUri.AbsoluteUri | Set-Content (Join-Path $app 'online-catalog-url.txt') -Encoding utf8NoBOM
+    }
     if ($BuiltinResourcesZip) {
         & (Join-Path $PSScriptRoot 'packaging/prepare-builtin-resources.ps1') -Archive $BuiltinResourcesZip -Version $Version -Destination (Join-Path $app 'BuiltinResources')
     }

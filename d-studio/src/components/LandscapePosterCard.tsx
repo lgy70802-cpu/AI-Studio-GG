@@ -16,6 +16,7 @@ interface LandscapePosterCardProps {
   onDelete?: (item: ThemeItem) => void;
   onAcquire?: (item: ThemeItem) => void;
   subtitleExtra?: string;
+  staticPreview?: boolean;
 }
 
 export const LandscapePosterCard: React.FC<LandscapePosterCardProps> = ({
@@ -31,6 +32,7 @@ export const LandscapePosterCard: React.FC<LandscapePosterCardProps> = ({
   onDelete,
   onAcquire,
   subtitleExtra,
+  staticPreview,
 }) => {
   const aspectRatio = `${activeDevice.nativeWidth} / ${activeDevice.nativeHeight}`;
   const deviceShortName = activeDevice.name.split('·')[0].trim();
@@ -54,6 +56,7 @@ export const LandscapePosterCard: React.FC<LandscapePosterCardProps> = ({
           className="h-full w-full"
           showClock={true}
           compact={true}
+          staticPreview={staticPreview}
         />
       </button>
 

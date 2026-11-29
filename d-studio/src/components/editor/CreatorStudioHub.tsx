@@ -207,11 +207,21 @@ export const CreatorStudioHub: React.FC<CreatorStudioHubProps> = ({
     });
     if (isLocalVideo(f)) {
       let url: string;
-      try { url = desktopMode ? (await importVideo(f, () => {})).videoUrl! : URL.createObjectURL(f); }
+      let poster: string | undefined;
+      try {
+        if (desktopMode) {
+          const imported = await importVideo(f, () => {});
+          url = imported.videoUrl!;
+          poster = imported.thumbnailUrl;
+        } else {
+          url = URL.createObjectURL(f);
+        }
+      }
       catch (error) { onNotify(error instanceof Error ? error.message : '视频导入失败'); return; }
       proj.bg = {
         kind: 'video',
         vurl: url,
+        poster,
         vname: f.name,
         dim: 15,
         blur: 0,

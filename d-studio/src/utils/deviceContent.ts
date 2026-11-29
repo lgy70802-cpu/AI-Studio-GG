@@ -1,6 +1,8 @@
 import type { DeviceInfo, ThemeItem } from '../data/themes';
 
-export function matchesDeviceSize(theme: ThemeItem, device: DeviceInfo, mode: 'exact' | 'direction' = 'exact'): boolean {
+const MEDIA_ASPECT_TOLERANCE = 0.005;
+
+export function matchesDeviceSize(theme: ThemeItem, device: DeviceInfo, mode: 'exact' | 'fit' | 'direction' = 'exact'): boolean {
   const portrait = device.orientation === 'portrait';
   const width = portrait ? device.nativeHeight : device.nativeWidth;
   const height = portrait ? device.nativeWidth : device.nativeHeight;
@@ -13,5 +15,11 @@ export function matchesDeviceSize(theme: ThemeItem, device: DeviceInfo, mode: 'e
   const dimensions = theme.sourceWidth && theme.sourceHeight
     ? [theme.sourceWidth, theme.sourceHeight]
     : theme.resolution.match(/\d+/g)?.map(Number);
-  return Boolean(dimensions && matches(dimensions[0], dimensions[1]));
+  if (!dimensions) return false;
+  const [mediaWidth, mediaHeight] = dimensions;
+  if (matches(mediaWidth, mediaHeight)) return true;
+  return mode === 'fit' && (theme.category === '壁纸' || theme.category === '视频') &&
+    mediaWidth > 0 && mediaHeight > 0 && width > 0 && height > 0 &&
+    (mediaWidth >= mediaHeight) === (width >= height) &&
+    Math.abs((mediaWidth / mediaHeight) / (width / height) - 1) <= MEDIA_ASPECT_TOLERANCE;
 }

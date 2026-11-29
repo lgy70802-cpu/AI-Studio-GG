@@ -19,6 +19,7 @@ export type CyberPetSpecies = 'mochi' | 'pixel-bot' | 'shiba';
 export type CyberPetMood = 'happy' | 'chill' | 'focus';
 
 export interface CraftCyberPetWidgetProps {
+  paused?: boolean;
   petName?: string;
   species?: CyberPetSpecies;
   mood?: CyberPetMood;
@@ -34,6 +35,7 @@ const PET_MOOD_COPY: Record<CyberPetMood, { label: string; bubble: string }> = {
 };
 
 export const CraftCyberPetWidget: React.FC<CraftCyberPetWidgetProps> = ({
+  paused = false,
   petName = 'Mochi',
   species = 'mochi',
   mood = 'happy',
@@ -43,6 +45,7 @@ export const CraftCyberPetWidget: React.FC<CraftCyberPetWidgetProps> = ({
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (paused) return;
     const timer = window.setInterval(() => setTick((t) => (t + 1) % 60), 750);
     return () => window.clearInterval(timer);
   }, []);
@@ -515,6 +518,7 @@ export const CraftBonsaiWidget: React.FC<CraftBonsaiWidgetProps> = ({
 export type FlipShellStyle = 'obsidian' | 'warmwood' | 'titanium';
 
 export interface CraftFlipClockWidgetProps {
+  paused?: boolean;
   showSeconds?: boolean;
   use24Hour?: boolean;
   showDate?: boolean;
@@ -525,6 +529,7 @@ export interface CraftFlipClockWidgetProps {
 }
 
 export const CraftFlipClockWidget: React.FC<CraftFlipClockWidgetProps> = ({
+  paused = false,
   showSeconds = true,
   use24Hour = true,
   showDate = true,
@@ -535,6 +540,7 @@ export const CraftFlipClockWidget: React.FC<CraftFlipClockWidgetProps> = ({
   const [internalNow, setInternalNow] = useState(() => new Date());
 
   useEffect(() => {
+    if (paused) return;
     if (externalNow) return;
     const t = window.setInterval(() => setInternalNow(new Date()), 1000);
     return () => window.clearInterval(t);
@@ -623,6 +629,7 @@ export type VuBacklightHue = 'warm-amber' | 'emerald' | 'ice-blue';
 export type VuSensitivity = 'smooth' | 'balanced' | 'punchy';
 
 export interface CraftVuMeterWidgetProps {
+  paused?: boolean;
   backlightHue?: VuBacklightHue;
   sensitivity?: VuSensitivity;
   deckLabel?: string;
@@ -631,6 +638,7 @@ export interface CraftVuMeterWidgetProps {
 }
 
 export const CraftVuMeterWidget: React.FC<CraftVuMeterWidgetProps> = ({
+  paused = false,
   backlightHue = 'warm-amber',
   sensitivity = 'balanced',
   deckLabel = 'MASTER STEREO',
@@ -639,6 +647,7 @@ export const CraftVuMeterWidget: React.FC<CraftVuMeterWidgetProps> = ({
   const [levels, setLevels] = useState<[number, number]>([0.45, 0.52]);
 
   useEffect(() => {
+    if (paused) return;
     const intervalMs = sensitivity === 'punchy' ? 140 : sensitivity === 'smooth' ? 280 : 200;
     let phase = 0;
     const timer = window.setInterval(() => {
@@ -1170,6 +1179,7 @@ export const CraftCountdownWidget: React.FC<CraftCountdownWidgetProps> = ({
 export type NetUnitMode = 'Mbps' | 'MB/s';
 
 export interface CraftNetSpeedWidgetProps {
+  paused?: boolean;
   unitMode?: NetUnitMode;
   refreshSeconds?: number;
   showPingChart?: boolean;
@@ -1179,6 +1189,7 @@ export interface CraftNetSpeedWidgetProps {
 }
 
 export const CraftNetSpeedWidget: React.FC<CraftNetSpeedWidgetProps> = ({
+  paused = false,
   unitMode = 'Mbps',
   refreshSeconds = 2,
   showPingChart = true,
@@ -1190,6 +1201,7 @@ export const CraftNetSpeedWidget: React.FC<CraftNetSpeedWidgetProps> = ({
   const [pingMs, setPingMs] = useState<number>(14);
 
   useEffect(() => {
+    if (paused) return;
     const ms = Math.max(800, Math.min(5000, refreshSeconds * 1000));
     const timer = window.setInterval(() => {
       setSamples((prev) => {

@@ -145,34 +145,43 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
   const [category, setCategory] = useState('全部');
   const [covers, setCovers] = useState<Record<string, string>>({});
   const [pendingDelete, setPendingDelete] = useState<{name: string; remove: () => void} | null>(null);
-  const coverScope = activeDevice.model + ':' + activeDevice.orientation;
+  const model = activeDevice.model;
+  const isPortrait = activeDevice.orientation === "portrait";
+  const coverScope = model + ':' + activeDevice.orientation;
   const targetSerial = activeDevice.serial;
   useEffect(() => {
     let current = true;
     async function loadCovers() {
       for (const plugin of craftPlugins) {
-        try {
-          const cover = await craftCover(plugin.Id, targetSerial);
-          if (current) setCovers(previous => ({ ...previous, [coverScope + ':' + plugin.Id]: cover }));
-        } catch {
-          // The live preview remains available if the initial frame cannot be cached.
+        const key = coverScope + ':' + plugin.Id;
+        for (let attempt = 0; current && attempt < 2; attempt += 1) {
+          try {
+            const cover = await craftCover(plugin.Id, targetSerial, { model, portrait: isPortrait });
+            if (current) setCovers(previous => ({ ...previous, [key]: cover }));
+            break;
+          } catch {
+            // Keep the placeholder if the plugin cannot produce a frame.
+          }
         }
         if (!current) break;
       }
     }
     void loadCovers();
     return () => { current = false; };
-  }, [craftPlugins, coverScope, targetSerial]);
+  }, [craftPlugins, coverScope, targetSerial, model, isPortrait]);
 
   // Config / Preview Modal state
   const [editingPluginId, setEditingPluginId] = useState<string | null>(null);
   const [draftConfig, setDraftConfig] = useState<PluginConfig | null>(null);
   const [modalBackdrop, setModalBackdrop] = useState<"theme" | "dark">("theme");
 
-  const isPortrait = activeDevice.orientation === "portrait";
   const previewAspectRatio = isPortrait
     ? `${activeDevice.nativeHeight} / ${activeDevice.nativeWidth}`
     : `${activeDevice.nativeWidth} / ${activeDevice.nativeHeight}`;
+  const cardPreviewStyle = {
+    aspectRatio: previewAspectRatio,
+    width: isPortrait ? `min(100%, ${224 * activeDevice.nativeHeight / activeDevice.nativeWidth}px)` : '100%',
+  };
 
   const [applying, setApplying] = useState(false);
   const isPlaying = (themeId: string) =>
@@ -287,8 +296,9 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
           return (
             <article key={plugin.Id} className="flex flex-col rounded-[24px] border border-[#E5E2F4] bg-white p-4">
               <button type="button" aria-label={'预览并配置 ' + plugin.Name} disabled={craftBusy} onClick={open}
-                className="grid aspect-[16/7] w-full place-items-center overflow-hidden rounded-xl bg-[#F3F0FF] text-[#7A7690]">
-                {cover ? <img src={cover} alt={plugin.Name + '预览图'} className="h-full w-full object-contain" />
+                style={cardPreviewStyle}
+                className="relative mx-auto grid place-items-center overflow-hidden rounded-xl bg-[#F3F0FF] text-[#7A7690]">
+                {cover ? <img src={cover} alt={plugin.Name + '预览图'} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-contain" />
                   : <Puzzle size={28} aria-hidden />}
               </button>
               <p className="mt-3 text-xs text-[#7A7690]">{importedCategory(plugin)} · {plugin.Format ?? 'Craft'} · {plugin.Version} · {plugin.Author} · {playing ? '已启用' : '已安装'}</p>
@@ -317,9 +327,9 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
           const canOutput = canOutputPlugin(plugin);
           return (
             <article key={plugin.id} className="flex flex-col overflow-hidden rounded-[24px] border border-[#E5E2F4] bg-white p-4">
-              <button className="block aspect-[16/7] w-full overflow-hidden rounded-xl bg-[#10101A]" aria-label={'预览并配置 ' + plugin.name} onClick={() => openConfigModal(plugin)}>
+              <button style={cardPreviewStyle} className="mx-auto block overflow-hidden rounded-xl bg-[#10101A]" aria-label={'预览并配置 ' + plugin.name} onClick={() => openConfigModal(plugin)}>
                 <PluginThumbnailPreview plugin={{ ...plugin, config: { ...plugin.config, position: 'full' } }}
-                  pomodoroState={pomodoroState} aspectRatio={previewAspectRatio} className="h-full w-full" />
+                  pomodoroState={pomodoroState} aspectRatio={previewAspectRatio} className="h-full w-full" liveTick={false} />
               </button>
               <p className="mt-3 text-xs text-[#7A7690]">{plugin.category} · {plugin.version} · {plugin.author} · {playing ? '已启用' : plugin.installed ? '已安装' : '未安装'}</p>
               <h3 className="mt-1 font-bold text-[#1A172B]">{plugin.name}</h3>
@@ -386,6 +396,7 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
                     craftEdit.id,
                     activeDevice.serial,
                     craftEdit.values,
+                      { model, portrait: isPortrait },
                   );
                 })
               }
@@ -545,10 +556,11 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
 
                 <div className="flex justify-center">
                   <div
-                    style={{ aspectRatio: previewAspectRatio }}
-                    className={`overflow-hidden rounded-[16px] ${
-                      isPortrait ? "w-[190px] max-w-full" : "w-full"
-                    }`}
+                    style={{
+                      aspectRatio: previewAspectRatio,
+                      width: isPortrait ? `min(100%, ${340 * activeDevice.nativeHeight / activeDevice.nativeWidth}px)` : '100%',
+                    }}
+                    className="overflow-hidden rounded-[16px]"
                   >
                     <PluginThumbnailPreview
                       plugin={{

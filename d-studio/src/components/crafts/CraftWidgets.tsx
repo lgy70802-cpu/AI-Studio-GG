@@ -565,6 +565,7 @@ const INITIAL_STOCKS: Record<string, StockData> = {
 };
 
 export interface CraftStocksWidgetProps {
+  paused?: boolean;
   selectedSymbol?: string;
   accentColor?: string;
   compact?: boolean;
@@ -573,6 +574,7 @@ export interface CraftStocksWidgetProps {
 }
 
 export const CraftStocksWidget: React.FC<CraftStocksWidgetProps> = ({
+  paused = false,
   selectedSymbol = 'NVDA',
   accentColor = '#38BDF8',
   compact = false,
@@ -593,6 +595,7 @@ export const CraftStocksWidget: React.FC<CraftStocksWidgetProps> = ({
   }, [selectedSymbol]);
 
   useEffect(() => {
+    if (paused) return;
     const interval = window.setInterval(() => {
       setStocks((prev) => {
         const current = prev[activeKey];
@@ -819,6 +822,7 @@ const SAMPLE_LYRICS: LyricLine[] = [
 ];
 
 export interface CraftLyricsWidgetProps {
+  paused?: boolean;
   songTitle?: string;
   artist?: string;
   spectrumBars?: number;
@@ -829,6 +833,7 @@ export interface CraftLyricsWidgetProps {
 }
 
 export const CraftLyricsWidget: React.FC<CraftLyricsWidgetProps> = ({
+  paused = false,
   songTitle = 'Midnight City',
   artist = 'M83',
   spectrumBars = 20,
@@ -846,6 +851,7 @@ export const CraftLyricsWidget: React.FC<CraftLyricsWidgetProps> = ({
   );
 
   useEffect(() => {
+    if (paused) return;
     if (!isPlaying) {
       setBarHeights(Array.from({ length: barCount }, () => 12));
       return;
@@ -1028,6 +1034,7 @@ const NIXIE_HUE_MAP: Record<
 };
 
 export interface CraftNixieClockWidgetProps {
+  paused?: boolean;
   showSeconds?: boolean;
   showDate?: boolean;
   use24Hour?: boolean;
@@ -1038,6 +1045,7 @@ export interface CraftNixieClockWidgetProps {
 }
 
 export const CraftNixieClockWidget: React.FC<CraftNixieClockWidgetProps> = ({
+  paused = false,
   showSeconds = true,
   showDate = true,
   use24Hour = true,
@@ -1049,6 +1057,7 @@ export const CraftNixieClockWidget: React.FC<CraftNixieClockWidgetProps> = ({
   const [internalNow, setInternalNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
+    if (paused) return;
     if (externalNow) return;
     const timer = window.setInterval(() => setInternalNow(new Date()), 1000);
     return () => window.clearInterval(timer);

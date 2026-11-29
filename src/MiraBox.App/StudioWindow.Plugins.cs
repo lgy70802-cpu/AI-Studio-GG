@@ -107,6 +107,12 @@ public sealed partial class StudioWindow
     {
         var entry = FindPlugin(message.GetProperty("pluginId").GetString()!);
         var device = message.TryGetProperty("serial", out var serial) ? saved.GetValueOrDefault(serial.GetString() ?? "") : null;
+        if ((command is "craft-cover" or "craft-preview") &&
+            message.TryGetProperty("target", out var target) && target.ValueKind == JsonValueKind.Object &&
+            target.TryGetProperty("model", out var model) && model.ValueKind == JsonValueKind.String &&
+            model.GetString() is "D69" or "D92" &&
+            target.TryGetProperty("portrait", out var portrait) && portrait.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            device = new SavedDevice(device?.Serial ?? "", model.GetString()!, Portrait: portrait.GetBoolean());
         if (command == "craft-cover") return await CraftCover(entry, device);
         if (command == "craft-remove")
         {

@@ -546,6 +546,7 @@ export default function App() {
     });
     if (unique.length) setThemes(previous => [...unique, ...previous]);
     notify('已加入 ' + unique.length + ' 项素材，跳过 ' + (items.length - unique.length) + ' 项重复图片；正在保存');
+    return unique;
   }, [themes, notify]);
   const handleRenameTheme = useCallback(
     (id: string, nextName: string) => {
