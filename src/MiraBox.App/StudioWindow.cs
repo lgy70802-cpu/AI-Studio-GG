@@ -125,7 +125,7 @@ public sealed partial class StudioWindow : Window
                 closed = true;
             }
             finally { commands.Release(); }
-            Close();
+            Dispatcher.BeginInvoke(new Action(Close));
         };
     }
     internal sealed record Settings(string? Selected, bool Restore, SavedDevice[] Devices, StudioPlaylistProgress[]? PlaylistSessions = null, SavedDevice[]? OrientationOutputs = null, OrientationUse[]? OrientationHistory = null);
