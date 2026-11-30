@@ -69,7 +69,10 @@ public sealed partial class StudioWindow
         var artwork = OnlineResourceSource.ArtworkUrl(catalog, message.GetProperty("url").GetString());
         if (artwork is null) return null;
         var address = new Uri(artwork);
-        if (!address.AbsolutePath.StartsWith("/api/storage/", StringComparison.Ordinal)) return null;
+        if (!address.AbsolutePath.StartsWith("/api/storage/", StringComparison.Ordinal) &&
+            !(catalog.AbsolutePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
+              studioWallpapers.Any(entry => entry.OnlineThumbnail == address.AbsoluteUri)))
+            return null;
         var mime = Path.GetExtension(address.AbsolutePath).ToLowerInvariant() switch
         {
             ".png" => "image/png",
