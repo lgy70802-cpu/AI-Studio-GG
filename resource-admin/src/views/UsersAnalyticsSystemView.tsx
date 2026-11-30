@@ -1,5 +1,5 @@
 import { PixBuddyUsers } from './PixBuddyUsers';
-import { Database, Plus, Shield, Trash2 } from 'lucide-react';
+import { Database, Shield, Trash2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { adminApi, formatBytes, formatDateTime, type AuthUser } from '../api/client';
 import type { AdminRole, AuditLogItem, DeviceCapabilitySpec, DownloadRecordItem } from '../shared/types';
@@ -29,12 +29,6 @@ export const UsersAnalyticsSystemView: React.FC<Props> = ({ tab, currentUser }) 
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  // Add user form
-  const [uEmail, setUEmail] = useState('');
-  const [uName, setUName] = useState('');
-  const [uRole, setURole] = useState<AdminRole>('operator');
-  const [uPass, setUPass] = useState('');
 
   // Add device spec form
   const [dModel, setDModel] = useState('');
@@ -70,86 +64,11 @@ export const UsersAnalyticsSystemView: React.FC<Props> = ({ tab, currentUser }) 
         {(currentUser.role === 'super_admin' || currentUser.role === 'operator') && <PixBuddyUsers canEdit={currentUser.role === 'super_admin'} />}
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">用户权限与下载权益审计</h1>
-          <p className="text-sm text-slate-500 mt-0.5">管理后台操作员 RBAC 角色与客户端 Free / Pro / VIP 下载鉴权流水</p>
+          <p className="text-sm text-slate-500 mt-0.5">查看 PixBuddy 用户与客户端下载记录</p>
         </div>
 
         {notice && <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2 text-xs text-emerald-800">{notice}</div>}
         {error && <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2 text-xs text-red-700">{error}</div>}
-
-        {currentUser.role === 'super_admin' && (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                await adminApi.createUser({ email: uEmail, displayName: uName, role: uRole, password: uPass });
-                setUEmail('');
-                setUName('');
-                setUPass('');
-                setNotice('团队成员账号已创建。');
-                await load();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : '创建用户失败');
-              }
-            }}
-            className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
-          >
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">成员邮箱</label>
-              <input type="email" required value={uEmail} onChange={(e) => setUEmail(e.target.value)} placeholder="ops@d92.studio" className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">显示名称</label>
-              <input type="text" required value={uName} onChange={(e) => setUName(e.target.value)} placeholder="资源运营" className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">RBAC 角色</label>
-              <select value={uRole} onChange={(e) => setURole(e.target.value as AdminRole)} className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white">
-                <option value="operator">operator（运营上传）</option>
-                <option value="reviewer">reviewer（审核回滚）</option>
-                <option value="viewer">viewer（只读查看）</option>
-                <option value="super_admin">super_admin（超管）</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">初始密码</label>
-              <input type="password" required minLength={6} value={uPass} onChange={(e) => setUPass(e.target.value)} placeholder="至少 6 位" className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg" />
-            </div>
-            <button type="submit" className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 flex items-center justify-center gap-1 whitespace-nowrap">
-              <Plus className="w-3.5 h-3.5" /> 添加成员
-            </button>
-          </form>
-        )}
-
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-3 border-b border-slate-200 text-sm font-semibold text-slate-900">管理端账户列表</div>
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
-              <tr>
-                <th className="py-2.5 px-4 font-medium">邮箱 / 名称</th>
-                <th className="py-2.5 px-4 font-medium">角色</th>
-                <th className="py-2.5 px-4 font-medium">状态</th>
-                <th className="py-2.5 px-4 font-medium text-right">最近登录</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {usersData?.users.map((u) => (
-                <tr key={u.id}>
-                  <td className="py-2.5 px-4">
-                    <div className="font-medium text-slate-900">{u.displayName}</div>
-                    <div className="text-slate-400 font-mono">{u.email}</div>
-                  </td>
-                  <td className="py-2.5 px-4 font-mono text-slate-700">{u.role}</td>
-                  <td className="py-2.5 px-4">
-                    <span className={u.status === 'active' ? 'text-emerald-700 font-medium' : 'text-slate-400'}>
-                      {u.status === 'active' ? '正常' : '已停用'}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-500">{formatDateTime(u.lastLoginAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
 
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="px-5 py-3 border-b border-slate-200 text-sm font-semibold text-slate-900">客户端下载与权益拦截记录</div>

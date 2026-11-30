@@ -325,6 +325,16 @@ export function initDatabase(): void {
       created_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS pixbuddy_cos_resources (
+      target TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      PRIMARY KEY (target, resource_id)
+    );
+    CREATE TABLE IF NOT EXISTS pixbuddy_cos_covers (
+      version_id TEXT PRIMARY KEY REFERENCES resource_versions(id) ON DELETE CASCADE,
+      storage_key TEXT NOT NULL, sha256 TEXT NOT NULL, mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL, ext TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS system_settings (
       key TEXT PRIMARY KEY,
       value_json TEXT NOT NULL,

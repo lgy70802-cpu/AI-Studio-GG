@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { AdminRole } from '../../src/shared/types.js';
 import { db } from '../db/database.js';
 
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET?.trim()) throw new Error('生产环境需要配置持久 SESSION_SECRET。');
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 

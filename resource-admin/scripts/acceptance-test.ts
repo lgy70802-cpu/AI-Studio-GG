@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import JSZip from 'jszip';
 
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const isolated = mkdtempSync(path.join(tmpdir(), 'pixbuddy-acceptance-'));
+Object.assign(process.env, {
+  DOTENV_CONFIG_PATH: path.join(isolated, 'empty.env'),
+  D92_DB_PATH: path.join(isolated, 'test.db'),
+  D92_STORAGE_ROOT: path.join(isolated, 'storage'),
+  D92_HOST: '127.0.0.1',
+  ADMIN_PASSCODE: '',
+  PIXBUDDY_COS_MODE: 'disabled',
+  PIXBUDDY_COS_SECRET_ID: '',
+  PIXBUDDY_COS_SECRET_KEY: '',
+});
 const PORT = 3199;
 process.env.PORT = String(PORT);
 
@@ -37,6 +52,9 @@ async function main() {
   const health = await req('/api/health');
   assert.equal(health.status, 200);
   assert.equal(health.data.ok, true);
+  const unknown = await req('/api/__route_check__');
+  assert.equal(unknown.status, 404);
+  assert.match(unknown.data.error, /后台接口不存在/);
 
   // Verify unauthenticated admin access is rejected
   const unauth = await req('/api/admin/dashboard');

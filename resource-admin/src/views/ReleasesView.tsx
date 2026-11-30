@@ -39,6 +39,23 @@ export const ReleasesView: React.FC = () => {
     }
   };
 
+  const [cos, setCos] = useState<Awaited<ReturnType<typeof adminApi.cosStatus>>>();
+  const [cosBusy, setCosBusy] = useState(false);
+  const [coverPreview, setCoverPreview] = useState<Record<string, string>>({});
+  const refreshCos = useCallback(() => adminApi.cosStatus().then(setCos).catch(() => {}), []);
+  useEffect(() => {
+    void refreshCos();
+    const timer = window.setInterval(() => void refreshCos(), 3000);
+    return () => window.clearInterval(timer);
+  }, [refreshCos]);
+
+  async function cosAction(action: () => Promise<unknown>) {
+    setCosBusy(true);
+    try { await action(); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'COS 发布操作失败。'); }
+    finally { setCosBusy(false); await refreshCos(); }
+  }
+
   const loadList = useCallback(async () => {
     setLoading(true);
     try {
@@ -88,6 +105,17 @@ export const ReleasesView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4">
+        <div>
+          <h2 className="font-semibold">PixBuddy COS 发布</h2>
+          <p role="status" className="text-sm text-slate-600">{cos?.enabled
+            ? cos.target + ' · ' + (cos.state === 'syncing' ? '同步中' : cos.state === 'success' ? '同步成功' : cos.error || '等待发布')
+            : '尚未启用 COS 发布'}</p>
+        </div>
+        {cos?.enabled && <button type="button" disabled={cosBusy || cos.state === 'syncing'}
+          onClick={() => void cosAction(() => adminApi.retryCos())}
+          className="rounded border px-3 py-2 text-sm">重试同步</button>}
+      </section>
       <section className="space-y-3 rounded-xl border bg-white p-4">
         <h2 className="font-semibold">安装包内置资源</h2>
         <div className="flex flex-wrap items-center gap-3">
@@ -221,6 +249,19 @@ export const ReleasesView: React.FC = () => {
                       </div>
                       <div className="text-slate-600">{ver.changelog}</div>
                       <div className="text-slate-400 font-mono text-[11px] truncate">SHA256: {ver.checksum}</div>
+                      {['image', 'video'].includes(selected.kind) && <div>
+                        <label className="inline-flex items-center gap-2">COS 封面
+                          <input type="file" accept=".png,.jpg,.jpeg" disabled={cosBusy}
+                            onChange={event => {
+                              const file = event.target.files?.[0];
+                              if (file) void cosAction(async () => {
+                                const cover = await adminApi.uploadCosCover(selected.id, ver.id, file);
+                                setCoverPreview(previous => ({ ...previous, [ver.id]: cover.previewUrl }));
+                              });
+                            }} />
+                        </label>
+                        {coverPreview[ver.id] && <img src={coverPreview[ver.id]} alt="COS 封面预览" className="mt-2 max-h-24 rounded" />}
+                      </div>}
                       <div className="flex flex-wrap gap-2 pt-1">
                         {ver.status === 'draft' && (
                           <button
@@ -234,7 +275,7 @@ export const ReleasesView: React.FC = () => {
                         {!isLive && !ver.immutable && (
                           <button
                             type="button"
-                            onClick={() => handlePublish(selected.id, ver.id)}
+                            onClick={() => void cosAction(() => handlePublish(selected.id, ver.id))}
                             className="px-2.5 py-1 text-xs font-medium text-white bg-blue-600 rounded hover:bg-blue-700 flex items-center gap-1"
                           >
                             <CheckCircle2 className="w-3 h-3" /> 审核并发布
@@ -243,7 +284,7 @@ export const ReleasesView: React.FC = () => {
                         {!isLive && ver.immutable && (
                           <button
                             type="button"
-                            onClick={() => handleRollback(selected.id, ver.id)}
+                            onClick={() => void cosAction(() => handleRollback(selected.id, ver.id))}
                             className="px-2.5 py-1 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded hover:bg-amber-100 flex items-center gap-1"
                           >
                             <RotateCcw className="w-3 h-3" /> 回滚至此版本
@@ -252,7 +293,7 @@ export const ReleasesView: React.FC = () => {
                         {isLive && (
                           <button
                             type="button"
-                            onClick={() => handleUnpublish(selected.id)}
+                            onClick={() => void cosAction(() => handleUnpublish(selected.id))}
                             className="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded hover:bg-red-100 flex items-center gap-1"
                           >
                             <XCircle className="w-3 h-3" /> 下架

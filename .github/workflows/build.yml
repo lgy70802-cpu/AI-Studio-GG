@@ -13,6 +13,21 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: d-studio/package-lock.json
+      - uses: oven-sh/setup-bun@v2
+      - name: Creator Studio build and isolated acceptance
+        working-directory: resource-admin
+        shell: pwsh
+        run: |
+          bun install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run lint
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($suite in @('m1-test.ts','run-cos-isolated.mjs','acceptance-test.ts')) {
+            node --import tsx "scripts/$suite"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - run: npm --prefix d-studio ci
       - run: npm --prefix d-studio run lint
       - run: ./build.ps1

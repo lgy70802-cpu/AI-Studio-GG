@@ -17,6 +17,7 @@ import {
 import React from 'react';
 
 export type NavSectionId =
+  | 'projects' | 'workshop'
   | 'dashboard'
   | 'resources'
   | 'templates'
@@ -46,11 +47,13 @@ const GROUPS: Array<{
     title: '资源与发布',
     items: [
       { id: 'dashboard', label: '工作台', icon: LayoutDashboard },
+      { id: 'projects', label: '项目中心', icon: FolderTree },
+      { id: 'workshop', label: '创作工坊', icon: Layers },
       { id: 'resources', label: '资源管理', icon: Package },
       { id: 'templates', label: '模板管理', icon: Layers },
       { id: 'taxonomy', label: '分类与标签', icon: FolderTree },
-      { id: 'uploads', label: '上传任务', icon: UploadCloud },
-      { id: 'releases', label: '发布管理', icon: GitPullRequest },
+      { id: 'uploads', label: '素材库', icon: UploadCloud },
+      { id: 'releases', label: '发布中心', icon: GitPullRequest },
       { id: 'operations', label: '内容运营', icon: Megaphone },
     ],
   },
@@ -78,7 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect, pendingRevie
     <aside className="w-60 shrink-0 bg-white border-r border-slate-200 flex flex-col h-screen sticky top-0">
       <div className="h-14 px-5 border-b border-slate-200 flex items-center justify-between">
         <span className="font-display font-bold text-slate-900 tracking-tight text-[15px] whitespace-nowrap">
-          D92 Studio 资源台
+          PixBuddy Creator Studio
         </span>
       </div>
 

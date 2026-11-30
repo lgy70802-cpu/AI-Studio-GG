@@ -16,6 +16,7 @@ import {
   queryResources,
   rollbackToVersion,
 } from '../services/resourceRepo.js';
+import { cosEnabled, cosStatus, syncCosCatalog, trackCosPublication } from '../services/cosPublisher.js';
 import { getStorageFileAbsolutePath, getUploadSessionDir, saveObjectBuffer, saveThumbBuffer } from '../services/storage.js';
 import { parseThemePackageBuffer, validateAndUpgradeThemeJson } from '../services/templatePackage.js';
 
@@ -31,6 +32,68 @@ const upload = multer({
 });
 
 // 1. Dashboard Overview
+adminRouter.get('/cos-publish', (_req, res) => { res.json(cosStatus()); });
+adminRouter.post('/cos-publish/retry', requireRole(['super_admin', 'operator', 'reviewer']), async (_req, res) => {
+  try { await syncCosCatalog(); res.json(cosStatus()); }
+  catch { res.status(502).json({ error: 'COS 同步失败：' + cosStatus().error }); }
+});
+
+adminRouter.post('/resources/:id/versions/:vid/cos-cover', requireRole(['super_admin', 'operator']), upload.single('file'), async (req, res) => {
+  const resource = getResourceDetail(req.params.id);
+  if (!resource || !['image', 'video'].includes(resource.kind) ||
+      !resource.versions.some(version => version.id === req.params.vid) || !req.file || req.file.size > 8 * 1024 * 1024 ||
+      !/\.(png|jpe?g)$/i.test(req.file.originalname)) {
+    res.status(400).json({ error: '请选择该版本的 PNG 或 JPEG 封面（最多 8 MiB）。' });
+    return;
+  }
+  try {
+    const cover = await processUploadedBuffer(req.file.buffer, req.file.originalname);
+    if (cover.kind !== 'image' || !cover.width || !cover.height) throw new Error('封面图片无法识别。');
+    db.prepare(`INSERT INTO pixbuddy_cos_covers VALUES (?,?,?,?,?,?) ON CONFLICT(version_id) DO UPDATE SET
+      storage_key=excluded.storage_key,sha256=excluded.sha256,mime_type=excluded.mime_type,size_bytes=excluded.size_bytes,ext=excluded.ext`)
+      .run(req.params.vid, cover.storageKey, cover.sha256, cover.mimeType, cover.sizeBytes, cover.ext);
+    if (resource.publishedVersionId === req.params.vid) {
+      try { await syncCosCatalog(); }
+      catch { res.status(502).json({ error: '封面已保存，COS 同步失败：' + cosStatus().error }); return; }
+    }
+    res.json({ ok: true, previewUrl: '/api/storage/' + cover.storageKey });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : '封面上传失败。' });
+  }
+});
+
+adminRouter.use((req, res, next) => {
+  const resourceRoute = /^\/resources\/([^/]+)(?:\/(versions(?:\/[^/]+\/publish)?|unpublish|rollback))?$/.exec(req.path);
+  const batch = req.method === 'POST' && req.path === '/resources/batch';
+  const uploadRoute = req.method === 'POST' && /^\/uploads\/(direct|chunk\/[^/]+\/complete)$/.test(req.path);
+  if (!cosEnabled() || (!batch && !uploadRoute &&
+      !(resourceRoute && (req.method === 'PATCH' || req.method === 'POST')))) { next(); return; }
+  const send = res.json.bind(res);
+  res.json = body => {
+    const immediate = req.body?.publishImmediately === true || req.body?.publishImmediately === 'true';
+    const action = resourceRoute?.[2];
+    const publish = action === 'rollback' || action?.endsWith('/publish') || (action === 'versions' && immediate);
+    const changed = batch ? ['publish', 'unpublish', 'set_entitlement'].includes(req.body?.action)
+      : uploadRoute ? immediate : req.method === 'PATCH' || publish || action === 'unpublish';
+    if (res.statusCode >= 300 || !changed) return send(body);
+    try {
+      if (batch && req.body.action === 'publish') trackCosPublication(req.body.resourceIds);
+      else if (uploadRoute) trackCosPublication(body.results ? body.results.filter((item: {ok: boolean}) => item.ok)
+        .map((item: {resourceId: string}) => item.resourceId) : [body.resource?.id]);
+      else if (publish) trackCosPublication([resourceRoute![1]]);
+      void syncCosCatalog().then(() => send(body), () => {
+        res.status(502);
+        send({ error: '本地变更已保存，COS 同步失败。请在发布管理中重试。' + cosStatus().error });
+      });
+    } catch {
+      res.status(500);
+      send({ error: '本地变更已保存，无法记录 COS 发布任务。' });
+    }
+    return res;
+  };
+  next();
+});
+
 adminRouter.post('/builtin-export', requireRole(['super_admin', 'operator']), async (req, res) => {
   const { appVersion, selections } = req.body ?? {};
   if (typeof appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(appVersion) ||
@@ -54,14 +117,14 @@ adminRouter.post('/builtin-export', requireRole(['super_admin', 'operator']), as
         throw new Error('仅支持已发布过的免费壁纸、视频和模板版本。');
       }
       const kind = resource.kind;
-      const file = version.files.find(item => item.role === (kind === 'template' ? 'package' : 'primary'));
+      const file = version.files?.find(item => item.role === (kind === 'template' ? 'package' : 'primary'));
       if (!file || !/^[a-f0-9]{64}$/i.test(file.sha256)) throw new Error('资源主文件或校验值缺失。');
       const ext = file.ext.toLowerCase();
       const allowed = kind === 'image' ? /^\.(png|jpe?g|bmp|gif)$/ : kind === 'video' ? /^(\.mp4|\.m4v)$/ : /^\.d92pkg$/;
       if (!allowed.test(ext) || (kind !== 'template' && (!file.width || !file.height)) ||
           (kind === 'video' && !file.durationSec)) throw new Error('资源格式或元数据不适合内置。');
       const manifest = version.manifestJson as Partial<D92ThemePackageV2> | null;
-      if (kind === 'template' && (!manifest || version.dependencies.length || version.requiredCapabilities.length ||
+      if (kind === 'template' && (!manifest || version.dependencies?.length || version.requiredCapabilities.length ||
           manifest.schema_version !== '2.0.0' || !['color', 'gradient'].includes(manifest.bg?.kind ?? '') ||
           !Array.isArray(manifest.master) || !manifest.master.every(element => ['clock', 'date', 'text', 'shape'].includes(String(element?.kind))) ||
           !Array.isArray(manifest.layouts) || !manifest.layouts.length || manifest.layouts.some(layout => !layout.follow))) {
@@ -339,17 +402,18 @@ adminRouter.post('/resources/:id/versions', requireRole(['super_admin', 'operato
   let replacementChecksum: string | undefined;
   let replacementSize: number | undefined;
   if (req.file) {
-    if (detail.kind !== 'image') {
-      res.status(400).json({ error: '仅壁纸版本支持替换文件。' });
+    if (detail.kind !== 'image' && detail.kind !== 'video') {
+      res.status(400).json({ error: '仅壁纸和视频版本支持替换文件。' });
       return;
     }
     const fileName = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
     try {
       const asset = await processUploadedBuffer(req.file.buffer, fileName);
-      if (asset.kind !== 'image' || !/^[.](png|jpe?g|bmp|gif)$/i.test(asset.ext)
+      const allowed = detail.kind === 'video' ? /^[.](mp4|m4v|mov|webm)$/i : /^[.](png|jpe?g|bmp|gif)$/i;
+      if (asset.kind !== detail.kind || !allowed.test(asset.ext)
         || !asset.width || !asset.height || asset.width > 16384 || asset.height > 16384
-        || asset.width * asset.height > 24_000_000 || asset.sizeBytes > 50 * 1024 * 1024) {
-        res.status(400).json({ error: '请选择尺寸和大小符合要求的 PNG、JPEG、BMP 或 GIF 壁纸。' });
+        || asset.width * asset.height > 24_000_000 || asset.sizeBytes > (detail.kind === 'video' ? 250 : 50) * 1024 * 1024) {
+        res.status(400).json({ error: '请选择与原资源类型一致且尺寸和大小符合要求的文件。' });
         return;
       }
       const primary = files.find(file => file.role === 'primary');

@@ -1,3 +1,4 @@
+import { ResourceImage } from '../components/ResourceImage';
 import {
   CheckSquare,
   ChevronLeft,
@@ -483,7 +484,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({ mode }) => {
               >
                 <div className="relative aspect-[16/7] bg-slate-900 overflow-hidden">
                   {item.thumbUrl ? (
-                    <img
+                    <ResourceImage
                       src={item.thumbUrl}
                       alt={item.name}
                       referrerPolicy="no-referrer"
@@ -670,7 +671,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({ mode }) => {
 
             {detail.thumbUrl && (
               <div className="rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
-                <img src={detail.thumbUrl} alt={detail.name} referrerPolicy="no-referrer" className="w-full max-h-56 object-contain" />
+                <ResourceImage src={detail.thumbUrl} alt={detail.name} referrerPolicy="no-referrer" className="w-full max-h-56 object-contain" />
               </div>
             )}
 
@@ -700,14 +701,14 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({ mode }) => {
                 )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {detail.kind === 'image' && (
+                {(detail.kind === 'image' || detail.kind === 'video') && (
                   <>
                     <label className="block text-sm">版本号
                       <input value={newWallpaperVersion} onChange={event => setNewWallpaperVersion(event.target.value)}
                         placeholder="例如 1.0.1" className="ml-2 rounded border px-2 py-1" />
                     </label>
-                    <label className="block text-sm">替换壁纸文件
-                      <input key={detail.id + detail.latestVersion} type="file" accept=".png,.jpg,.jpeg,.bmp,.gif"
+                    <label className="block text-sm">替换资源文件
+                      <input key={detail.id + detail.latestVersion} type="file" accept={detail.kind === 'video' ? '.mp4,.m4v,.mov,.webm' : '.png,.jpg,.jpeg,.bmp,.gif'}
                         onChange={event => setNewWallpaperFile(event.target.files?.[0])} className="ml-2" />
                     </label>
                   </>

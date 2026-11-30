@@ -48,7 +48,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onAuthenticated }) => {
             {isSetupMode ? <ShieldCheck className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-900 tracking-tight">D92 Studio 资源管理后台</h1>
+            <h1 className="text-lg font-bold text-slate-900 tracking-tight">PixBuddy Creator Studio</h1>
             <p className="text-xs text-slate-500">
               {isSetupMode ? '首次运行：初始化超级管理员账户' : '在线资源管理与服务端发布控制台'}
             </p>

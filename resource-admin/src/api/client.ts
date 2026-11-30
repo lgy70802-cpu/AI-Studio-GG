@@ -34,7 +34,7 @@ export function getAuthToken(): string | null {
   return memoryToken;
 }
 
-async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (memoryToken) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
@@ -44,7 +44,17 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   }
   const res = await fetch(url, { ...init, headers });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
+  const requestUrl = new URL(url, window.location.origin);
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    const type = res.headers.get('Content-Type') || '';
+    const reason = type.includes('text/html')
+      ? '后台返回了网页，请检查访问地址或后台版本'
+      : '后台返回了无效的 JSON';
+    throw new Error(`${reason}（HTTP ${res.status}，${requestUrl.origin}${requestUrl.pathname}）。`);
+  }
   if (!res.ok) {
     throw new Error(data.error || `请求失败 (${res.status})`);
   }
@@ -102,6 +112,14 @@ export const adminApi = {
   }) => apiFetch<{ ok: boolean; affected: number }>('/api/admin/resources/batch', { method: 'POST', body: JSON.stringify(body) }),
   createTemplate: (payload: { manifest: Partial<D92ThemePackageV2>; categoryId?: string; tags?: string[]; publishImmediately?: boolean }) =>
     apiFetch<ResourceDetail>('/api/admin/templates/create', { method: 'POST', body: JSON.stringify(payload) }),
+  cosStatus: () => apiFetch<{ enabled: boolean; target: string; state?: string; error?: string }>('/api/admin/cos-publish'),
+  retryCos: () => apiFetch('/api/admin/cos-publish/retry', { method: 'POST' }),
+  uploadCosCover: (id: string, versionId: string, file: File) => {
+    const body = new FormData();
+    body.set('file', file);
+    return apiFetch<{ previewUrl: string }>('/api/admin/resources/' + encodeURIComponent(id) +
+      '/versions/' + encodeURIComponent(versionId) + '/cos-cover', { method: 'POST', body });
+  },
   createVersion: (id: string, payload: { version?: string; changelog?: string; minClientVersion?: string; publishImmediately?: boolean }, file?: File) => {
     let body: string | FormData = JSON.stringify(payload);
     if (file) {

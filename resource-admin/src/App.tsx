@@ -13,13 +13,15 @@ import { TaxonomyOpsView } from './views/TaxonomyOpsView';
 import { UploadsView } from './views/UploadsView';
 import { UsersAnalyticsSystemView } from './views/UsersAnalyticsSystemView';
 
+import { ProjectsView } from './views/ProjectsView';
+
 const SECTION_TITLE: Record<NavSectionId, string> = {
-  dashboard: '工作台',
+  dashboard: '工作台', projects: '项目中心', workshop: '创作工坊',
   resources: '资源管理',
   templates: '模板管理',
   taxonomy: '分类与标签',
-  uploads: '上传任务',
-  releases: '发布管理',
+  uploads: '素材库',
+  releases: '发布中心',
   operations: '内容运营',
   widgets: '组件资源',
   plugins: '插件配置',
@@ -33,6 +35,7 @@ const SECTION_TITLE: Record<NavSectionId, string> = {
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [activeNav, setActiveNav] = useState<NavSectionId>('dashboard');
+  const [projectQuery, setProjectQuery] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
@@ -64,11 +67,12 @@ export default function App() {
         {/* Top Bar Contract: Breadcrumb on left, concise primary actions & user info on right */}
         <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-8 sticky top-0 z-30">
           <div className="flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap truncate">
-            <span>D92 Studio V1.0</span>
+            <span>PixBuddy Creator Studio</span>
             <span aria-hidden="true">/</span>
             <span className="font-semibold text-slate-900">{SECTION_TITLE[activeNav]}</span>
           </div>
 
+          <input aria-label="全局项目搜索" placeholder="搜索项目…" className="hidden lg:block rounded-lg border border-slate-200 px-3 py-1.5 text-sm" value={projectQuery} onChange={e=>{setProjectQuery(e.target.value);setActiveNav('projects')}} />
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
@@ -102,6 +106,7 @@ export default function App() {
         </header>
 
         <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto">
+          {(['dashboard','projects','workshop'].includes(activeNav)) && <ProjectsView key={activeNav} mode={activeNav} search={projectQuery} />}
           {activeNav === 'dashboard' && <DashboardView onNavigate={setActiveNav} />}
           {activeNav === 'resources' && <ResourcesView mode="all" />}
           {activeNav === 'templates' && <ResourcesView mode="template" />}
