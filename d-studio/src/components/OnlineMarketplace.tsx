@@ -155,11 +155,12 @@ export function OnlineMarketplace({ themes, search, fallback, onImport, onOpen }
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map(item => {
           const isTemplate = item.type === '主题';
-          const versions = themes
-            .filter(theme => !theme.deletedAt && theme.onlineResourceId === item.id.replace(/^online:/, ''))
-            .map(theme => theme.onlineResourceVersion).filter((version): version is string => Boolean(version));
+          const installed = themes.filter(theme =>
+            !theme.deletedAt && theme.onlineResourceId === item.id.replace(/^online:/, ''));
+          const versions = installed.map(theme => theme.onlineResourceVersion)
+            .filter((version): version is string => Boolean(version));
           const version = item.version;
-          const downloaded = !isTemplate && Boolean(version && versions.includes(version));
+          const downloaded = !isTemplate && (version ? versions.includes(version) : installed.length > 0);
           const updated = !isTemplate && Boolean(version && versions.length && versions.every(installed => isNewerVersion(version, installed)));
           const Icon = isTemplate ? LayoutTemplate : item.type === '视频' ? Film : Image;
           const action = isTemplate ? '打开编辑副本' : downloaded ? '已下载' : updated ? '下载新版本' : '下载到资源库';

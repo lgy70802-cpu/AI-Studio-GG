@@ -18,7 +18,13 @@ public sealed partial class StudioWindow
         if (command == "online-templates")
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, "catalog?kind=template&entitlement=free&limit=100"));
-            var result = await ReadTemplateResponse(request, timeout.Token);
+            JsonElement result;
+            try { result = await ReadTemplateResponse(request, timeout.Token); }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound &&
+                catalog.AbsolutePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                return Array.Empty<object>();
+            }
             return result.GetProperty("items").EnumerateArray().Select(item => new {
                 id = item.GetProperty("id").GetString(),
                 name = item.GetProperty("name").GetString(),
@@ -103,7 +109,7 @@ public sealed partial class StudioWindow
                 : "PixBuddy 登录已失效。请重新登录，或重试下载免费资源。");
         }
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"在线服务请求失败（HTTP {(int)response.StatusCode}）。");
+            throw new HttpRequestException($"在线服务请求失败（HTTP {(int)response.StatusCode}）。", null, response.StatusCode);
         if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("模板响应超过大小限制。");
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         using var result = new MemoryStream();
