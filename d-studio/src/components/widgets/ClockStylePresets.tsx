@@ -440,3 +440,211 @@ export const SplitCalendarClock: React.FC<SplitCalendarClockProps> = ({
     </div>
   );
 };
+
+// ============================================================================
+// 6. 晨雾竖线钟 (Light Frosted Split Slate Clock - Ref Image 6)
+// ============================================================================
+
+export interface EditorialDateClockProps extends PresetClockProps {
+  weekdayShort: string;
+  weekdayName: string;
+  monthShort: string;
+  dayNum: string;
+  yearNum: string;
+  monthNum: string;
+  weekdayCn: string;
+}
+
+export const SplitSlateClock: React.FC<EditorialDateClockProps> = ({
+  hours,
+  minutes,
+  seconds,
+  showSeconds = false,
+  period,
+  weekdayName,
+  monthShort,
+  dayNum,
+}) => {
+  const hm = `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}`;
+  const wkUpper = weekdayName.toUpperCase();
+  const mdUpper = `${monthShort.toUpperCase()} ${dayNum}`;
+
+  return (
+    <div
+      className="inline-flex items-center border border-white/75 bg-gradient-to-br from-[#F6FAFE] via-[#EAF2FA] to-[#DCE8F5] text-[#355C82] shadow-[0_0.08em_0.24em_rgba(20,40,70,0.16)] tabular-nums select-none"
+      style={{
+        borderRadius: '0.18em',
+        padding: '0.2em 0.34em',
+        gap: '0.24em',
+      }}
+      role="img"
+      aria-label={`${hm}${showSeconds ? `:${seconds}` : ''} ${wkUpper} ${mdUpper}`}
+    >
+      <div className="flex items-baseline leading-none" style={{ gap: '0.08em' }}>
+        <span
+          className="font-light tracking-[-0.02em]"
+          style={{ fontSize: '1.06em' }}
+        >
+          {hm}
+        </span>
+        {showSeconds && (
+          <span className="font-light opacity-70" style={{ fontSize: '0.4em' }}>
+            {seconds.padStart(2, '0')}
+          </span>
+        )}
+        {period && (
+          <span className="font-medium tracking-[0.08em] opacity-75" style={{ fontSize: '0.22em' }}>
+            {period}
+          </span>
+        )}
+      </div>
+
+      <div
+        className="shrink-0 bg-[#355C82]/20"
+        style={{ width: '0.022em', height: '0.86em' }}
+        aria-hidden="true"
+      />
+
+      <div className="flex flex-col justify-center leading-none" style={{ gap: '0.12em' }}>
+        <span
+          className="font-normal uppercase tracking-[0.22em] text-[#557494]"
+          style={{ fontSize: '0.21em' }}
+        >
+          {wkUpper}
+        </span>
+        <span
+          className="font-normal uppercase tracking-[0.18em] text-[#6D89A6]"
+          style={{ fontSize: '0.175em' }}
+        >
+          {mdUpper}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 7. 绯红大字钟 (Crimson Condensed Poster Clock - Ref Image 7)
+// ============================================================================
+
+export const CrimsonPosterClock: React.FC<EditorialDateClockProps> = ({
+  hours,
+  minutes,
+  seconds,
+  showSeconds = true,
+  period,
+  weekdayShort,
+  monthShort,
+  dayNum,
+  yearNum,
+}) => {
+  const timeText = showSeconds
+    ? `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}:${seconds.padStart(2, '0')}`
+    : `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}`;
+  const headerText = `${weekdayShort.toUpperCase()} · ${monthShort.toUpperCase()} ${dayNum}, ${yearNum}`;
+
+  return (
+    <div
+      className="inline-flex flex-col items-center justify-center border border-[#FFF3E0]/15 bg-[#881924] text-[#FDF2E2] shadow-[0_0.1em_0.28em_rgba(0,0,0,0.45)] tabular-nums select-none"
+      style={{
+        borderRadius: '0.18em',
+        padding: '0.18em 0.34em 0.2em',
+        gap: '0.1em',
+      }}
+      role="img"
+      aria-label={`${headerText} ${timeText}${period ? ` ${period}` : ''}`}
+    >
+      <div className="flex items-center justify-center leading-none" style={{ gap: '0.14em' }}>
+        <span
+          className="font-bold uppercase tracking-[0.18em] text-[#FDF2E2]/95"
+          style={{ fontSize: '0.185em' }}
+        >
+          {headerText}
+        </span>
+        {period && (
+          <span
+            className="rounded bg-white/15 px-[0.3em] py-[0.1em] font-bold tracking-[0.08em]"
+            style={{ fontSize: '0.15em' }}
+          >
+            {period}
+          </span>
+        )}
+      </div>
+
+      <div
+        className="font-black leading-[0.96] tracking-[-0.04em]"
+        style={{
+          fontSize: '1.08em',
+          transform: 'scaleX(0.84)',
+          transformOrigin: 'center',
+          marginInline: '-0.28em',
+        }}
+      >
+        {timeText}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 8. 红线极细钟 (Dark Brushed Strip + Red Divider Clock - Ref Image 8)
+// ============================================================================
+
+export const RedlineCnClock: React.FC<EditorialDateClockProps> = ({
+  hours,
+  minutes,
+  seconds,
+  showSeconds = true,
+  period,
+  yearNum,
+  monthNum,
+  dayNum,
+  weekdayCn,
+}) => {
+  const timeText = showSeconds
+    ? `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}:${seconds.padStart(2, '0')}`
+    : `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}`;
+  const dateCnText = `${yearNum}年${monthNum.padStart(2, '0')}月${dayNum.padStart(2, '0')}日 ${weekdayCn}`;
+
+  return (
+    <div
+      className="inline-flex items-center border border-white/12 bg-gradient-to-r from-[#141417] via-[#1C1C20] to-[#121215] text-white/95 shadow-[0_0.08em_0.24em_rgba(0,0,0,0.5)] tabular-nums select-none"
+      style={{
+        borderRadius: '0.14em',
+        padding: '0.18em 0.36em',
+        gap: '0.26em',
+        backgroundImage:
+          'repeating-linear-gradient(180deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 3px), linear-gradient(90deg, #141417 0%, #1D1D22 50%, #131316 100%)',
+      }}
+      role="img"
+      aria-label={`${dateCnText} ${timeText}${period ? ` ${period}` : ''}`}
+    >
+      <span
+        className="font-light tracking-[0.04em] text-white/85"
+        style={{ fontSize: '0.26em', lineHeight: 1 }}
+      >
+        {dateCnText}
+      </span>
+
+      <div
+        className="shrink-0 bg-[#DC2626]"
+        style={{ width: '0.032em', height: '0.88em', borderRadius: '0.02em' }}
+        aria-hidden="true"
+      />
+
+      <div className="flex items-baseline leading-none" style={{ gap: '0.08em' }}>
+        <span
+          className="font-extralight tracking-[0.02em]"
+          style={{ fontSize: '1.08em' }}
+        >
+          {timeText}
+        </span>
+        {period && (
+          <span className="font-light tracking-[0.08em] text-white/75" style={{ fontSize: '0.22em' }}>
+            {period}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};

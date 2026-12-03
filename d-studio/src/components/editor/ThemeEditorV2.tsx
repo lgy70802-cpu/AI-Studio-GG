@@ -1,3 +1,5 @@
+import { checkPixBuddyUsage } from '../../services/desktopBridge';
+import { showPixBuddyUsage, usePixBuddyUsageActive } from '../PixBuddyAccount';
 import { desktopMode, importVideo, isLocalVideo } from '../../services/desktopBridge';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -752,8 +754,13 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
     [project.bg.kind, layoutElements, commitProject]
   );
 
+  const usageActive = usePixBuddyUsageActive();
   const handleInsertElements = useCallback(
     (els: EditorElement[], label?: string) => {
+      if (desktopMode && !usageActive && els.some(element => element.kind === 'plugin')) {
+        showPixBuddyUsage();
+        return;
+      }
       const hasVideo = els.some((e) => e.kind === 'video');
       let didDetach = false;
       const doInsert = (draft: EditorThemeProject) => {
@@ -790,7 +797,7 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
         onNotify(`已添加「${label}」`);
       }
     },
-    [checkVideoLimit, commitProject, layoutIndex, onNotify]
+    [checkVideoLimit, commitProject, layoutIndex, onNotify, usageActive]
   );
 
   // Import local image/video file into canvas, bg, or replace selected media layer
@@ -3052,8 +3059,12 @@ export const ThemeEditorV2: React.FC<ThemeEditorV2Props> = ({
               <div className="absolute right-0 top-10 z-50 w-48 rounded-2xl border border-[#E6E4F2] bg-white/98 p-1.5 shadow-[0_16px_40px_rgba(24,10,68,0.18)] backdrop-blur-xl">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     setMoreMenuOpen(false);
+                    if (desktopMode) {
+                      try { await checkPixBuddyUsage(); }
+                      catch (error) { onNotify((error as Error).message); return; }
+                    }
                     const blob = new Blob([JSON.stringify(project, null, 2)], {
                       type: 'application/json',
                     });

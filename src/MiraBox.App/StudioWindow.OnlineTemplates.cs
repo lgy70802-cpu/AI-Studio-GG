@@ -12,19 +12,13 @@ public sealed partial class StudioWindow
     {
         var catalog = OnlineResourceSource.ConfiguredCatalog();
         if (catalog is null) return null;
-        var root = new Uri(catalog, "/api/client/v1/");
+        var root = new Uri(PixBuddyAccountUri(), "/api/client/v1/");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         if (command == "online-templates")
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, "catalog?kind=template&entitlement=free&limit=100"));
-            JsonElement result;
-            try { result = await ReadTemplateResponse(request, timeout.Token); }
-            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound &&
-                catalog.AbsolutePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-            {
-                return Array.Empty<object>();
-            }
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, "pixbuddy/templates"));
+            var result = await ReadTemplateResponse(request, timeout.Token);
             return result.GetProperty("items").EnumerateArray().Select(item => new {
                 id = item.GetProperty("id").GetString(),
                 name = item.GetProperty("name").GetString(),
@@ -55,6 +49,7 @@ public sealed partial class StudioWindow
             address.GetLeftPart(UriPartial.Authority) != root.GetLeftPart(UriPartial.Authority))
             throw new InvalidDataException("模板包下载地址无效。");
         using var package = new HttpRequestMessage(HttpMethod.Get, address);
+        AuthorizePixBuddyRequest(package);
         var bytes = await ReadStudioResponse(package, 32 * 1024 * 1024, timeout.Token);
         var checksum = Convert.ToHexString(SHA256.HashData(bytes));
         if (!checksum.Equals(file.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
@@ -69,26 +64,16 @@ public sealed partial class StudioWindow
         var artwork = OnlineResourceSource.ArtworkUrl(catalog, message.GetProperty("url").GetString());
         if (artwork is null) return null;
         var address = new Uri(artwork);
-        if (!address.AbsolutePath.StartsWith("/api/storage/", StringComparison.Ordinal) &&
-            !(catalog.AbsolutePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
-              studioWallpapers.Any(entry => entry.OnlineThumbnail == address.AbsoluteUri)))
+        if (!address.AbsolutePath.StartsWith("/api/client/v1/pixbuddy/previews/", StringComparison.Ordinal))
             return null;
-        var mime = Path.GetExtension(address.AbsolutePath).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".gif" => "image/gif",
-            ".bmp" => "image/bmp",
-            ".webp" => "image/webp",
-            ".svg" => "image/svg+xml",
-            _ => null,
-        };
-        if (mime is null) return null;
+        string? mime = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
-        var bytes = await ReadStudioResponse(request, 2 * 1024 * 1024, timeout.Token);
-        return "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
+        var bytes = await ReadStudioResponse(request, 2 * 1024 * 1024, timeout.Token,
+            type => mime = type);
+        return mime is "image/png" or "image/jpeg" or "image/webp" or "image/svg+xml"
+            ? "data:" + mime + ";base64," + Convert.ToBase64String(bytes) : null;
     }
 
     async Task<JsonElement> ReadTemplateResponse(HttpRequestMessage request, CancellationToken token)
@@ -97,14 +82,14 @@ public sealed partial class StudioWindow
         return json.RootElement.Clone();
     }
 
-    async Task<byte[]> ReadStudioResponse(HttpRequestMessage request, int limit, CancellationToken token)
+    async Task<byte[]> ReadStudioResponse(HttpRequestMessage request, int limit, CancellationToken token, Action<string?>? readContentType = null)
     {
         using var response = await StudioCatalogClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
             if (pixBuddyAccountToken is { } activeToken && request.Headers.Authorization?.Parameter == activeToken)
             {
-                pixBuddyAccountToken = null;
+                ClearPixBuddySession();
                 Reply(new { accountExpired = true });
             }
             throw new HttpRequestException(request.RequestUri?.AbsolutePath.EndsWith("/account/login", StringComparison.Ordinal) == true
@@ -113,6 +98,7 @@ public sealed partial class StudioWindow
         }
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"在线服务请求失败（HTTP {(int)response.StatusCode}）。", null, response.StatusCode);
+        readContentType?.Invoke(response.Content.Headers.ContentType?.MediaType);
         if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("模板响应超过大小限制。");
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         using var result = new MemoryStream();

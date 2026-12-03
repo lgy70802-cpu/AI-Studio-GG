@@ -24,6 +24,7 @@ public sealed partial class StudioWindow
             if (themeSessions.TryGetValue(device.Serial, out var session))
             {
                 var paused = !device.Playing || standby;
+                session.Output.LiveFramePaused = paused;
                 if (paused != session.Paused) { await session.Renderer.SetPaused(paused); session.Paused = paused; }
             }
         }

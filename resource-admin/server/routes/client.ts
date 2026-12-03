@@ -1,12 +1,27 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import type { EntitlementTier } from '../../src/shared/types.js';
 import { db } from '../db/database.js';
 import { compareSemver, getResourceDetail, queryResources } from '../services/resourceRepo.js';
 
 import { identifyPixBuddyUser } from './pixbuddyAccounts.js';
+import { verifySessionToken } from '../services/auth.js';
+import { getStorageFileAbsolutePath } from '../services/storage.js';
+
+import { usageUntil } from '../services/pixbuddyEntitlements.js';
 
 export const clientRouter = Router();
+
+clientRouter.use(['/catalog', '/categories', '/collections', '/resources', '/updates/check'], (req,res,next) => {
+  res.set('Cache-Control','private, no-store');
+  if (!identifyPixBuddyUser(req) && !verifySessionToken((req.headers.authorization || '').replace(/^Bearer /,''))) {
+    res.status(401).json({error:'请先登录 PixBuddy。'});
+    return;
+  }
+  next();
+});
 
 const TIER_RANK: Record<EntitlementTier, number> = {
   free: 0,
@@ -23,7 +38,7 @@ clientRouter.get('/catalog', (req, res) => {
     deviceModel: req.query.deviceModel as string | undefined,
     orientation: req.query.orientation as string | undefined,
     resolution: req.query.resolution as string | undefined,
-    entitlement: req.query.entitlement as string | undefined,
+    entitlement: identifyPixBuddyUser(req) ? 'free' : req.query.entitlement as string | undefined,
     search: req.query.search as string | undefined,
     sort: req.query.sort as string | undefined,
     page: req.query.page ? Number(req.query.page) : 1,
@@ -33,11 +48,14 @@ clientRouter.get('/catalog', (req, res) => {
   res.json(result);
 });
 
+const previewUrl = (id: string) => '/api/client/v1/pixbuddy/previews/' + encodeURIComponent(id);
+const safeResourceId = /^[a-zA-Z0-9_-]{1,80}$/;
+
 clientRouter.get('/pixbuddy/catalog', (_req, res) => {
   const rows = db.prepare(`
     WITH published_media AS (
       SELECT r.id, r.name, r.kind, c.name AS category, r.downloads AS hot, r.created_at AS added,
-             v.version AS resourceVersion, f.width, f.height, f.storage_key AS storageKey, f.thumb_key AS thumbKey,
+             v.version AS resourceVersion, f.width, f.height, f.storage_key AS storageKey,
              ROW_NUMBER() OVER (PARTITION BY r.id ORDER BY f.created_at, f.id) AS fileOrder
       FROM resources r
       JOIN resource_versions v ON v.id = r.published_version_id AND v.resource_id = r.id
@@ -49,22 +67,63 @@ clientRouter.get('/pixbuddy/catalog', (_req, res) => {
         AND ((r.kind = 'image' AND f.size_bytes BETWEEN 1 AND 52428800 AND f.ext IN ('.png','.jpg','.jpeg','.bmp','.gif'))
           OR (r.kind = 'video' AND f.size_bytes BETWEEN 1 AND 524288000 AND f.ext IN ('.mp4','.m4v','.mov','.webm')))
     )
-    SELECT id, name, kind, category, hot, added, resourceVersion, width, height, storageKey, thumbKey
+    SELECT id, name, kind, category, hot, added, resourceVersion, width, height, storageKey
     FROM published_media WHERE fileOrder = 1
     ORDER BY added DESC, id
   `).all() as Array<{
     id: string; name: string; kind: 'image' | 'video'; category: string | null; hot: number; added: number;
-    resourceVersion: string; width: number; height: number; storageKey: string; thumbKey: string | null;
+    resourceVersion: string; width: number; height: number; storageKey: string;
   }>;
   const items = rows
-    .filter(row => /^[a-zA-Z0-9_-]{1,80}$/.test(row.id) && row.name.trim() && row.name.length <= 120)
+    .filter(row => safeResourceId.test(row.id) && row.name.trim() && row.name.length <= 120)
     .slice(0, 3000)
-    .map(({ storageKey, thumbKey, added, kind, ...row }) => ({
+    .map(({ storageKey, added, kind, ...row }) => ({
       ...row, type: kind === 'video' ? '视频' : '壁纸', added: new Date(added).toISOString(),
       url: '/api/storage/' + storageKey.split('/').map(encodeURIComponent).join('/'),
-      thumbnailUrl: thumbKey && '/api/storage/' + thumbKey.split('/').map(encodeURIComponent).join('/'),
+      thumbnailUrl: previewUrl(row.id),
     }));
   res.set('Cache-Control', 'no-store').json({ version: 1, items });
+});
+
+clientRouter.get('/pixbuddy/templates', (_req, res) => {
+  const { items } = queryResources({ kind: 'template', entitlement: 'free', onlyPublished: true, limit: 100 });
+  res.set('Cache-Control', 'no-store').json({ items: items.filter(item => safeResourceId.test(item.id))
+    .map(({ id, name, publishedVersion, downloads, createdAt }) => ({
+      id, name, publishedVersion, downloads, createdAt, thumbUrl: previewUrl(id),
+    })) });
+});
+
+clientRouter.get('/pixbuddy/previews/:id', (req, res) => {
+  if (!safeResourceId.test(req.params.id)) return res.sendStatus(404);
+  const covers = db.prepare(`
+    WITH published AS (
+      SELECT v.id FROM resources r JOIN resource_versions v ON v.id=r.published_version_id AND v.resource_id=r.id
+      WHERE r.id=? AND r.status='published' AND v.status='published' AND r.entitlement='free'
+        AND r.kind IN ('image','video','template')
+    ), covers AS (
+      SELECT storage_key AS key, 0 AS priority FROM pixbuddy_cos_covers WHERE version_id IN (SELECT id FROM published)
+      UNION ALL
+      SELECT storage_key, 1 FROM resource_files WHERE version_id IN (SELECT id FROM published)
+        AND role IN ('thumbnail','thumb_landscape','thumb_portrait')
+      UNION ALL
+      SELECT thumb_key, 2 FROM resource_files WHERE version_id IN (SELECT id FROM published)
+        AND thumb_key LIKE 'thumbs/%' AND thumb_key<>storage_key
+    )
+    SELECT DISTINCT key, priority FROM covers WHERE key IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM resource_files f WHERE f.storage_key=covers.key AND f.role IN ('primary','package','asset','font')
+    ) ORDER BY priority, key
+  `).all(req.params.id) as Array<{ key: string }>;
+  for (const { key } of covers) {
+    const extension = path.extname(key).toLowerCase();
+    if (!['.png','.jpg','.jpeg','.webp','.svg'].includes(extension)) continue;
+    const file = getStorageFileAbsolutePath(key);
+    const info = fs.statSync(file, { throwIfNoEntry: false });
+    if (!info?.isFile() || info.size > 2 * 1024 * 1024) continue;
+    return res.set('Cache-Control', 'no-cache')
+      .set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .type(extension).sendFile(file);
+  }
+  return res.sendStatus(404);
 });
 
 // 2. Sync Categories & Tags
@@ -139,7 +198,8 @@ clientRouter.get('/collections', (req, res) => {
 // 4. Resource Detail & Editable Manifest
 clientRouter.get('/resources/:id', (req, res) => {
   const detail = getResourceDetail(req.params.id);
-  if (!detail || detail.status !== 'published' || !detail.publishedVersionId) {
+  if (!detail || detail.status !== 'published' || !detail.publishedVersionId ||
+      (identifyPixBuddyUser(req) && detail.entitlement !== 'free')) {
     res.status(404).json({ error: '资源不存在或已下架。' });
     return;
   }
@@ -152,7 +212,8 @@ clientRouter.get('/resources/:id', (req, res) => {
 
 clientRouter.get('/resources/:id/manifest', (req, res) => {
   const detail = getResourceDetail(req.params.id);
-  if (!detail || detail.status !== 'published' || !detail.publishedVersionId) {
+  if (!detail || detail.status !== 'published' || !detail.publishedVersionId ||
+      (identifyPixBuddyUser(req) && detail.entitlement !== 'free')) {
     res.status(404).json({ error: '模板不存在或已下架。' });
     return;
   }
@@ -203,10 +264,8 @@ clientRouter.post('/resources/:id/download', (req, res) => {
   };
 
   const account = identifyPixBuddyUser(req);
-  if (req.headers.authorization && !account) {
-    res.status(401).json({ error: 'PixBuddy 登录已失效。' });
-    return;
-  }
+  if (account && usageUntil(account.id) <= Date.now())
+    return res.status(403).json({error:'使用期限已到期，请兑换后下载。'});
   const userTier: EntitlementTier = 'free';
   const logDl = (status: 'success' | 'blocked_version' | 'blocked_entitlement' | 'blocked_capability') => {
     db.prepare(`

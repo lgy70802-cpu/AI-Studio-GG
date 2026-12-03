@@ -22,6 +22,7 @@ import {
 } from "../data/themes";
 import { COMPONENT_PLUGIN_IDS, canOutputPlugin } from "../data/pluginCatalog";
 import { PluginThumbnailPreview, PomodoroRuntimeState } from "./PluginWidgets";
+import { D92HoverPreviewWrapper, D92ScreenBezel } from "./D92PreviewFrame";
 
 interface PluginCenterViewProps {
   plugins: PluginItem[];
@@ -178,10 +179,19 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
   const previewAspectRatio = isPortrait
     ? `${activeDevice.nativeHeight} / ${activeDevice.nativeWidth}`
     : `${activeDevice.nativeWidth} / ${activeDevice.nativeHeight}`;
-  const cardPreviewStyle = {
-    aspectRatio: previewAspectRatio,
-    width: isPortrait ? `min(100%, ${224 * activeDevice.nativeHeight / activeDevice.nativeWidth}px)` : '100%',
-  };
+  const previewRatioNum = isPortrait
+    ? activeDevice.nativeHeight / activeDevice.nativeWidth
+    : activeDevice.nativeWidth / activeDevice.nativeHeight;
+  const cardPreviewStyle: React.CSSProperties = isPortrait
+    ? {
+        aspectRatio: previewAspectRatio,
+        height: '208px',
+        maxWidth: '100px',
+      }
+    : {
+        aspectRatio: previewAspectRatio,
+        width: '100%',
+      };
 
   const [applying, setApplying] = useState(false);
   const isPlaying = (themeId: string) =>
@@ -287,37 +297,171 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
       {filteredPlugins.length + visibleCraft.length === 0 && (
         <p className="py-12 text-center text-[#7A7690]">没有符合条件的插件</p>
       )}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div
+        className={
+          isPortrait
+            ? "grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+            : "grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
+        }
+      >
         {visibleCraft.map(plugin => {
           const themeId = 'craft-plugin:' + plugin.Id;
           const playing = isPlaying(themeId);
           const cover = covers[coverScope + ':' + plugin.Id];
           const open = () => runCraft(async () => setCraftEdit({ id: plugin.Id, values: await craftSettings(plugin.Id) }));
-          return (
-            <article key={plugin.Id} className="flex flex-col rounded-[24px] border border-[#E5E2F4] bg-white p-4">
-              <button type="button" aria-label={'预览并配置 ' + plugin.Name} disabled={craftBusy} onClick={open}
-                style={cardPreviewStyle}
-                className="relative mx-auto grid place-items-center overflow-hidden rounded-xl bg-[#F3F0FF] text-[#7A7690]">
-                {cover ? <img src={cover} alt={plugin.Name + '预览图'} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-contain" />
-                  : <Puzzle size={28} aria-hidden />}
-              </button>
-              <p className="mt-3 text-xs text-[#7A7690]">{importedCategory(plugin)} · {plugin.Format ?? 'Craft'} · {plugin.Version} · {plugin.Author} · {playing ? '已启用' : '已安装'}</p>
-              <h3 className="mt-1 font-bold text-[#1A172B]">{plugin.Name}</h3>
-              <div className="mt-auto flex items-center gap-2 pt-4">
-                <button className={buttonClass} disabled={craftBusy} onClick={open}>参数配置</button>
-                <button className={deleteClass} aria-label={'删除 ' + plugin.Name} disabled={craftBusy} onClick={() => {
-                  const device = currentlyUsed(themeId);
-                  if (device) { setCraftMessage('请先在 ' + device.name + ' 上更换内容，再删除此插件。'); return; }
-                  setPendingDelete({ name: plugin.Name, remove: () => void runCraft(async () => {
-                    await removeCraft(plugin.Id);
-                    setCraftPlugins(previous => previous.filter(item => item.Id !== plugin.Id));
-                    setCraftMessage('已删除 ' + plugin.Name);
-                  }) });
-                }}><Trash2 size={15} /></button>
-                <button className={primaryClass + ' ml-auto'} disabled={craftBusy || applying || unavailable || playing}
-                  title={unavailable ? '设备已离线' : undefined} onClick={() => runCraft(() => enableCraft(plugin.Id))}>
-                  {playing ? '已启用' : '启用插件'}
+          const categoryLabel = importedCategory(plugin);
+          const previewBox = (
+            <D92HoverPreviewWrapper
+              title={plugin.Name}
+              subtitle={`${categoryLabel} · ${activeDevice.resolution}`}
+              aspectRatio={previewRatioNum}
+              isPortrait={isPortrait}
+              disabled={!cover}
+              className={isPortrait ? "shrink-0" : "w-full"}
+              renderEnlarged={() =>
+                cover ? (
+                  <img
+                    src={cover}
+                    alt={`${plugin.Name}放大预览`}
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <div className="grid h-full w-full place-items-center text-[#7A7690]">
+                    <Puzzle size={36} aria-hidden />
+                  </div>
+                )
+              }
+            >
+              {isPortrait ? (
+                <button
+                  type="button"
+                  aria-label={'预览并配置 ' + plugin.Name}
+                  disabled={craftBusy}
+                  onClick={open}
+                  className="group/prev block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5E45F8] rounded-[13px]"
+                >
+                  <D92ScreenBezel
+                    compact
+                    style={cardPreviewStyle}
+                    className="transition-transform duration-150 group-hover/prev:-translate-y-0.5"
+                  >
+                    {cover ? (
+                      <img
+                        src={cover}
+                        alt={plugin.Name + '预览图'}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <div className="grid h-full w-full place-items-center bg-[#141224] text-[#8D86B0]">
+                        <Puzzle size={24} aria-hidden />
+                      </div>
+                    )}
+                  </D92ScreenBezel>
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={'预览并配置 ' + plugin.Name}
+                  disabled={craftBusy}
+                  onClick={open}
+                  style={cardPreviewStyle}
+                  className="relative mx-auto grid w-full place-items-center overflow-hidden rounded-xl bg-[#F3F0FF] text-[#7A7690] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5E45F8]"
+                >
+                  {cover ? (
+                    <img
+                      src={cover}
+                      alt={plugin.Name + '预览图'}
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 h-full w-full object-contain"
+                    />
+                  ) : (
+                    <Puzzle size={28} aria-hidden />
+                  )}
+                </button>
+              )}
+            </D92HoverPreviewWrapper>
+          );
+
+          return (
+            <article
+              key={plugin.Id}
+              className={`flex rounded-[22px] border bg-white transition-all ${
+                playing
+                  ? 'border-[#5E45F8]/70 ring-1 ring-[#5E45F8]/20 shadow-[0_10px_28px_rgba(94,69,248,0.08)]'
+                  : 'border-[#E5E2F4] hover:border-[#C8BDFC]'
+              } ${isPortrait ? 'flex-row items-stretch gap-3 p-3' : 'flex-col p-4'}`}
+            >
+              {previewBox}
+
+              <div className={`flex min-w-0 flex-1 flex-col ${isPortrait ? 'justify-between py-0.5' : 'mt-3'}`}>
+                <div>
+                  <p className={`text-[11px] text-[#7A7690] ${isPortrait ? 'line-clamp-2 leading-snug' : 'truncate text-xs'}`}>
+                    {isPortrait
+                      ? `${categoryLabel} · ${playing ? '已启用' : '已安装'}`
+                      : `${categoryLabel} · ${plugin.Format ?? 'Craft'} · ${plugin.Version} · ${plugin.Author} · ${playing ? '已启用' : '已安装'}`}
+                  </p>
+                  <h3 className={`mt-1 font-bold text-[#1A172B] ${isPortrait ? 'line-clamp-2 text-[13.5px] leading-snug' : 'truncate text-[15.5px]'}`}>
+                    {plugin.Name}
+                  </h3>
+                </div>
+
+                {isPortrait ? (
+                  <div className="mt-3 flex flex-col gap-1.5">
+                    <div className="flex items-center gap-1">
+                      <button
+                        className="flex-1 rounded-xl bg-[#F3F0FF] px-2 py-1.5 text-[11.5px] font-semibold text-[#5E45F8] disabled:opacity-50 whitespace-nowrap"
+                        disabled={craftBusy}
+                        onClick={open}
+                      >
+                        参数配置
+                      </button>
+                      <button
+                        className="rounded-xl p-1.5 text-[#7A7690] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        aria-label={'删除 ' + plugin.Name}
+                        disabled={craftBusy}
+                        onClick={() => {
+                          const device = currentlyUsed(themeId);
+                          if (device) { setCraftMessage('请先在 ' + device.name + ' 上更换内容，再删除此插件。'); return; }
+                          setPendingDelete({ name: plugin.Name, remove: () => void runCraft(async () => {
+                            await removeCraft(plugin.Id);
+                            setCraftPlugins(previous => previous.filter(item => item.Id !== plugin.Id));
+                            setCraftMessage('已删除 ' + plugin.Name);
+                          }) });
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                    <button
+                      className="w-full rounded-xl bg-[#6244ff] px-2.5 py-1.5 text-[11.5px] font-semibold text-white disabled:opacity-50 whitespace-nowrap"
+                      disabled={craftBusy || applying || unavailable || playing}
+                      title={unavailable ? '设备已离线' : undefined}
+                      onClick={() => runCraft(() => enableCraft(plugin.Id))}
+                    >
+                      {playing ? '已启用' : '启用插件'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <button className={buttonClass} disabled={craftBusy} onClick={open}>参数配置</button>
+                    <button className={deleteClass} aria-label={'删除 ' + plugin.Name} disabled={craftBusy} onClick={() => {
+                      const device = currentlyUsed(themeId);
+                      if (device) { setCraftMessage('请先在 ' + device.name + ' 上更换内容，再删除此插件。'); return; }
+                      setPendingDelete({ name: plugin.Name, remove: () => void runCraft(async () => {
+                        await removeCraft(plugin.Id);
+                        setCraftPlugins(previous => previous.filter(item => item.Id !== plugin.Id));
+                        setCraftMessage('已删除 ' + plugin.Name);
+                      }) });
+                    }}><Trash2 size={15} /></button>
+                    <button className={primaryClass + ' ml-auto'} disabled={craftBusy || applying || unavailable || playing}
+                      title={unavailable ? '设备已离线' : undefined} onClick={() => runCraft(() => enableCraft(plugin.Id))}>
+                      {playing ? '已启用' : '启用插件'}
+                    </button>
+                  </div>
+                )}
               </div>
             </article>
           );
@@ -325,27 +469,137 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
         {filteredPlugins.map(plugin => {
           const playing = isPlaying(builtinThemeId(plugin.id, activeDevice));
           const canOutput = canOutputPlugin(plugin);
-          return (
-            <article key={plugin.id} className="flex flex-col overflow-hidden rounded-[24px] border border-[#E5E2F4] bg-white p-4">
-              <button style={cardPreviewStyle} className="mx-auto block overflow-hidden rounded-xl bg-[#10101A]" aria-label={'预览并配置 ' + plugin.name} onClick={() => openConfigModal(plugin)}>
-                <PluginThumbnailPreview plugin={{ ...plugin, config: { ...plugin.config, position: 'full' } }}
-                  pomodoroState={pomodoroState} aspectRatio={previewAspectRatio} className="h-full w-full" liveTick={false} />
-              </button>
-              <p className="mt-3 text-xs text-[#7A7690]">{plugin.category} · {plugin.version} · {plugin.author} · {playing ? '已启用' : plugin.installed ? '已安装' : '未安装'}</p>
-              <h3 className="mt-1 font-bold text-[#1A172B]">{plugin.name}</h3>
-              <div className="mt-auto flex items-center gap-2 pt-4">
-                <button className={buttonClass} onClick={() => openConfigModal(plugin)}>参数配置</button>
-                {plugin.installed && !plugin.core && <button className={deleteClass} aria-label={'卸载 ' + plugin.name} disabled={applying} onClick={() => {
-                  const device = devices.find(item => item.themeId === builtinThemeId(plugin.id, item) && item.wantsPlaying);
-                  if (device) { setCraftMessage('请先在 ' + device.name + ' 上更换内容，再卸载此插件。'); return; }
-                  setPendingDelete({ name: plugin.name, remove: () => onUninstallPlugin(plugin.id) });
-                }}><Trash2 size={15} /></button>}
-                <button className={primaryClass + ' ml-auto'}
-                  disabled={applying || craftBusy || playing || (plugin.installed && (unavailable || !canOutput))}
-                  title={plugin.installed && !canOutput ? '目前仅支持预览' : unavailable ? '设备已离线' : undefined}
-                  onClick={() => plugin.installed ? void enableBuiltin(plugin) : onInstallPlugin(plugin.id, false)}>
-                  {playing ? '已启用' : plugin.installed ? '启用插件' : '安装插件'}
+          const previewPlugin = { ...plugin, config: { ...plugin.config, position: 'full' as const } };
+          const previewBox = (
+            <D92HoverPreviewWrapper
+              title={plugin.name}
+              subtitle={`${plugin.category} · ${activeDevice.resolution}`}
+              aspectRatio={previewRatioNum}
+              isPortrait={isPortrait}
+              className={isPortrait ? "shrink-0" : "w-full"}
+              renderEnlarged={() => (
+                <PluginThumbnailPreview
+                  plugin={previewPlugin}
+                  pomodoroState={pomodoroState}
+                  aspectRatio={previewAspectRatio}
+                  className="h-full w-full"
+                  liveTick={true}
+                />
+              )}
+            >
+              {isPortrait ? (
+                <button
+                  type="button"
+                  aria-label={'预览并配置 ' + plugin.name}
+                  onClick={() => openConfigModal(plugin)}
+                  className="group/prev block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5E45F8] rounded-[13px]"
+                >
+                  <D92ScreenBezel
+                    compact
+                    style={cardPreviewStyle}
+                    className="transition-transform duration-150 group-hover/prev:-translate-y-0.5"
+                  >
+                    <PluginThumbnailPreview
+                      plugin={previewPlugin}
+                      pomodoroState={pomodoroState}
+                      aspectRatio={previewAspectRatio}
+                      className="h-full w-full"
+                      liveTick={false}
+                    />
+                  </D92ScreenBezel>
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={'预览并配置 ' + plugin.name}
+                  onClick={() => openConfigModal(plugin)}
+                  style={cardPreviewStyle}
+                  className="mx-auto block w-full overflow-hidden rounded-xl bg-[#10101A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5E45F8]"
+                >
+                  <PluginThumbnailPreview
+                    plugin={previewPlugin}
+                    pomodoroState={pomodoroState}
+                    aspectRatio={previewAspectRatio}
+                    className="h-full w-full"
+                    liveTick={false}
+                  />
+                </button>
+              )}
+            </D92HoverPreviewWrapper>
+          );
+
+          return (
+            <article
+              key={plugin.id}
+              className={`flex overflow-hidden rounded-[22px] border bg-white transition-all ${
+                playing
+                  ? 'border-[#5E45F8]/70 ring-1 ring-[#5E45F8]/20 shadow-[0_10px_28px_rgba(94,69,248,0.08)]'
+                  : 'border-[#E5E2F4] hover:border-[#C8BDFC]'
+              } ${isPortrait ? 'flex-row items-stretch gap-3 p-3' : 'flex-col p-4'}`}
+            >
+              {previewBox}
+
+              <div className={`flex min-w-0 flex-1 flex-col ${isPortrait ? 'justify-between py-0.5' : 'mt-3'}`}>
+                <div>
+                  <p className={`text-[11px] text-[#7A7690] ${isPortrait ? 'line-clamp-2 leading-snug' : 'truncate text-xs'}`}>
+                    {isPortrait
+                      ? `${plugin.category} · ${playing ? '已启用' : plugin.installed ? '已安装' : '未安装'}`
+                      : `${plugin.category} · ${plugin.version} · ${plugin.author} · ${playing ? '已启用' : plugin.installed ? '已安装' : '未安装'}`}
+                  </p>
+                  <h3 className={`mt-1 font-bold text-[#1A172B] ${isPortrait ? 'line-clamp-2 text-[13.5px] leading-snug' : 'truncate text-[15.5px]'}`}>
+                    {plugin.name}
+                  </h3>
+                </div>
+
+                {isPortrait ? (
+                  <div className="mt-3 flex flex-col gap-1.5">
+                    <div className="flex items-center gap-1">
+                      <button
+                        className="flex-1 rounded-xl bg-[#F3F0FF] px-2 py-1.5 text-[11.5px] font-semibold text-[#5E45F8] disabled:opacity-50 whitespace-nowrap"
+                        onClick={() => openConfigModal(plugin)}
+                      >
+                        参数配置
+                      </button>
+                      {plugin.installed && !plugin.core && (
+                        <button
+                          className="rounded-xl p-1.5 text-[#7A7690] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                          aria-label={'卸载 ' + plugin.name}
+                          disabled={applying}
+                          onClick={() => {
+                            const device = devices.find(item => item.themeId === builtinThemeId(plugin.id, item) && item.wantsPlaying);
+                            if (device) { setCraftMessage('请先在 ' + device.name + ' 上更换内容，再卸载此插件。'); return; }
+                            setPendingDelete({ name: plugin.name, remove: () => onUninstallPlugin(plugin.id) });
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      className="w-full rounded-xl bg-[#6244ff] px-2.5 py-1.5 text-[11.5px] font-semibold text-white disabled:opacity-50 whitespace-nowrap"
+                      disabled={applying || craftBusy || playing || (plugin.installed && (unavailable || !canOutput))}
+                      title={plugin.installed && !canOutput ? '目前仅支持预览' : unavailable ? '设备已离线' : undefined}
+                      onClick={() => plugin.installed ? void enableBuiltin(plugin) : onInstallPlugin(plugin.id, false)}
+                    >
+                      {playing ? '已启用' : plugin.installed ? '启用插件' : '安装插件'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <button className={buttonClass} onClick={() => openConfigModal(plugin)}>参数配置</button>
+                    {plugin.installed && !plugin.core && <button className={deleteClass} aria-label={'卸载 ' + plugin.name} disabled={applying} onClick={() => {
+                      const device = devices.find(item => item.themeId === builtinThemeId(plugin.id, item) && item.wantsPlaying);
+                      if (device) { setCraftMessage('请先在 ' + device.name + ' 上更换内容，再卸载此插件。'); return; }
+                      setPendingDelete({ name: plugin.name, remove: () => onUninstallPlugin(plugin.id) });
+                    }}><Trash2 size={15} /></button>}
+                    <button className={primaryClass + ' ml-auto'}
+                      disabled={applying || craftBusy || playing || (plugin.installed && (unavailable || !canOutput))}
+                      title={plugin.installed && !canOutput ? '目前仅支持预览' : unavailable ? '设备已离线' : undefined}
+                      onClick={() => plugin.installed ? void enableBuiltin(plugin) : onInstallPlugin(plugin.id, false)}>
+                      {playing ? '已启用' : plugin.installed ? '启用插件' : '安装插件'}
+                    </button>
+                  </div>
+                )}
               </div>
             </article>
           );
@@ -555,12 +809,11 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
                 </div>
 
                 <div className="flex justify-center">
-                  <div
+                  <D92ScreenBezel
                     style={{
                       aspectRatio: previewAspectRatio,
                       width: isPortrait ? `min(100%, ${340 * activeDevice.nativeHeight / activeDevice.nativeWidth}px)` : '100%',
                     }}
-                    className="overflow-hidden rounded-[16px]"
                   >
                     <PluginThumbnailPreview
                       plugin={{
@@ -574,7 +827,7 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
                       aspectRatio={previewAspectRatio}
                       className="h-full w-full"
                     />
-                  </div>
+                  </D92ScreenBezel>
                 </div>
               </div>
 

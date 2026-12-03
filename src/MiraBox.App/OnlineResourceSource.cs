@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using MiraBox.Core;
 
@@ -40,12 +41,12 @@ internal sealed class OnlineResourceSource(HttpClient client)
     static bool Allowed(Uri uri) => uri.IsAbsoluteUri && string.IsNullOrEmpty(uri.UserInfo) &&
         (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
 
-    public async Task<LibraryEntry[]> ReadCatalog(Uri address, CancellationToken token)
+    public async Task<LibraryEntry[]> ReadCatalog(Uri address, CancellationToken token, string? accessToken = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
         using var data = new MemoryStream();
-        await Transfer(address, data, CatalogBytes, null, timeout.Token).ConfigureAwait(false);
+        await Transfer(address, data, CatalogBytes, null, timeout.Token, accessToken, address).ConfigureAwait(false);
         data.Position = 0;
         var catalog = await JsonSerializer.DeserializeAsync<Catalog>(data, Json, timeout.Token).ConfigureAwait(false);
         if (catalog is not { Version: 1, Items.Length: <= 3000 })
@@ -77,7 +78,7 @@ internal sealed class OnlineResourceSource(HttpClient client)
 
     static HashSet<string> Extensions(string type) => type == "视频" ? VideoExtensions : ImageExtensions;
 
-    public async Task Download(LibraryEntry entry, string path, IProgress<(long Bytes, long? Total)>? progress, CancellationToken token)
+    public async Task Download(LibraryEntry entry, string path, IProgress<(long Bytes, long? Total)>? progress, CancellationToken token, string? accessToken = null, Uri? service = null)
     {
         var address = new Uri(entry.MediaUrl!);
         if (!Allowed(address) || !Extensions(entry.Type).Contains(Extension(entry)))
@@ -86,13 +87,13 @@ internal sealed class OnlineResourceSource(HttpClient client)
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
         await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true);
         await Transfer(address, file, entry.Type == "视频" ? VideoImportLimits.MaximumBytes : ImageBytes,
-            progress, timeout.Token).ConfigureAwait(false);
+            progress, timeout.Token, accessToken, service).ConfigureAwait(false);
     }
 
     async Task Transfer(Uri address, Stream destination, long limit, IProgress<(long Bytes, long? Total)>? progress,
-        CancellationToken token)
+        CancellationToken token, string? accessToken, Uri? service)
     {
-        using var response = await Send(address, token).ConfigureAwait(false);
+        using var response = await Send(address, token, accessToken, service).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.RequestMessage?.RequestUri is not { } final || !Allowed(final))
             throw new InvalidDataException("资源重定向地址无效。");
@@ -115,12 +116,19 @@ internal sealed class OnlineResourceSource(HttpClient client)
         progress?.Report((bytes, total));
     }
 
-    async Task<HttpResponseMessage> Send(Uri address, CancellationToken token)
+    async Task<HttpResponseMessage> Send(Uri address, CancellationToken token, string? accessToken, Uri? service)
     {
         if (!Allowed(address)) throw new InvalidDataException("资源地址无效。");
         for (var redirects = 0; redirects < 6; redirects++)
         {
-            var response = await client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            if (accessToken is not null)
+            {
+                if (service?.GetLeftPart(UriPartial.Authority) != address.GetLeftPart(UriPartial.Authority))
+                    throw new InvalidDataException("资源地址必须在认证服务域内。");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            }
+            var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or
                 HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)) return response;
             using (response)

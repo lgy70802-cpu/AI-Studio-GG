@@ -82,12 +82,15 @@ export interface DeviceInfo {
   themeId?: string;
   themeName?: string;
   preview?: string;
+  playbackProjectRevision?: string;
   playing?: boolean;
   wantsPlaying?: boolean;
   outputStatus?: string;
   videoPosition?: number;
   videoDuration?: number;
   videoFps?: number;
+  videoTargetFps?: number;
+  smoothVideo?: boolean;
   playlistId?: string;
   playlistRunning?: boolean;
   playlistRemaining?: number;

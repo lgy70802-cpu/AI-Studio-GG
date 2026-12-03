@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { cancelUpdate, checkUpdates, desktopMode, installUpdate, updateStatus, UpdateManifest } from '../services/desktopBridge';
 
-export function UpdatesPanel({ flush }: { flush: () => Promise<void> }) {
+export function UpdatesPanel({ flush, embedded = false }: { flush: () => Promise<void>; embedded?: boolean }) {
   const [version, setVersion] = useState('');
   const [source, setSource] = useState('');
   const [available, setAvailable] = useState<UpdateManifest | null>(null);
@@ -35,19 +35,24 @@ export function UpdatesPanel({ flush }: { flush: () => Promise<void> }) {
     finally { setBusy(false); setInstalling(false); }
   }
   return (
-    <section className="space-y-3 rounded-[20px] border border-[#E6E4F2] bg-white p-5">
+    <section className={embedded ? 'space-y-3' : 'space-y-3 rounded-[20px] border border-[#E6E4F2] bg-white p-5'}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h3 className="font-bold text-[#1A172B]">软件更新</h3><p className="mt-1 text-xs text-[#7A7690]">当前版本 {version || '—'}</p></div>
+        <div>
+          <h3 className="text-[14px] font-bold text-[#1A172B]">软件更新</h3>
+          <p className="mt-0.5 font-mono-tabular text-[12px] text-[#7A7690]">
+            当前版本 {version || (desktopMode ? '—' : 'Web 预览版')}
+          </p>
+        </div>
         <button disabled={!desktopMode || busy || !source.trim()} onClick={() => void check()}
-          className="rounded-xl bg-[#5E45F8] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">检查更新</button>
+          className="whitespace-nowrap shrink-0 rounded-xl bg-[#5E45F8] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#4D34E6] disabled:opacity-45">检查更新</button>
       </div>
-      <label className="block text-xs text-[#6B6880]">HTTPS 更新清单地址
+      <label className="block text-xs font-medium text-[#6B6880]">HTTPS 更新清单地址
         <input aria-label="HTTPS 更新清单地址" value={source} disabled={busy} onChange={event => { setSource(event.target.value); setAvailable(null); setMessage(''); }}
-          placeholder="https://example.com/mirabox/update.json" className="mt-2 w-full rounded-xl border border-[#E6E4F2] px-3 py-2 text-xs focus:border-[#5E45F8] focus:outline-none" />
+          placeholder="https://example.com/mirabox/update.json" className="mt-1.5 w-full rounded-xl border border-[#E6E4F2] bg-[#F8F7FC] px-3 py-2 text-xs text-[#1A172B] focus:border-[#5E45F8] focus:bg-white focus:outline-none" />
       </label>
       {message && <p role="status" className="break-words text-xs text-[#6B6880]">{message}</p>}
       {available && <div className="space-y-3 rounded-xl bg-[#F7F5FF] p-4 text-xs text-[#56526B]">
-        <p className="font-semibold">版本 {available.Version} · {(available.Bytes / 1024 / 1024).toFixed(1)} MiB</p>
+        <p className="font-semibold font-mono-tabular">版本 {available.Version} · {(available.Bytes / 1024 / 1024).toFixed(1)} MiB</p>
         <p className="whitespace-pre-wrap">{available.Notes || '发行方未提供更新说明。'}</p>
         <p>请先保存编辑器中的修改。软件会校验安装包，备份配置和旧程序，然后退出并打开安装器。安装完成后启动新版。</p>
         <button disabled={busy} onClick={() => void install()} className="rounded-xl bg-[#5E45F8] px-4 py-2 font-semibold text-white disabled:opacity-50">备份并安装更新</button>

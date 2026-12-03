@@ -20,7 +20,7 @@ public sealed partial class StudioWindow
         {
             var address = OnlineResourceSource.ConfiguredCatalog();
             if (address is null) return null;
-            studioWallpapers = await studioCatalog.ReadCatalog(address, shutdown.Token);
+            studioWallpapers = await studioCatalog.ReadCatalog(PixBuddyAccountUri(), shutdown.Token);
             return studioWallpapers.Select(entry => new { id = entry.Resource.Id, name = entry.Resource.Name, type = entry.Type, resourceVersion = entry.OnlineVersion, thumbnailUrl = entry.OnlineThumbnail, hot = entry.Hot, added = entry.Added.ToUnixTimeMilliseconds() }).ToArray();
         }
 
@@ -50,7 +50,8 @@ public sealed partial class StudioWindow
                 if (entryToDownload.OnlineVersion is { } version && response.GetProperty("version").GetString() != version)
                     throw new InvalidDataException("在线资源版本已变化，请刷新目录后重试。");
             }
-            await studioCatalog.Download(entryToDownload, temporary, null, timeout.Token);
+            await studioCatalog.Download(entryToDownload, temporary, null, timeout.Token,
+                await RequirePixBuddySession(), PixBuddyAccountUri());
             if (entryToDownload.Type == "视频")
             {
                 var extension = OnlineResourceSource.Extension(entryToDownload);

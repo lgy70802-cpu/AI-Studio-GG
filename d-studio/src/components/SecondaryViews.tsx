@@ -1,18 +1,14 @@
-import { UpdatesPanel } from './UpdatesPanel';
+import { SettingsView } from './SettingsView';
 import type { ScheduleRuntime } from '../services/desktopBridge';
-import { setCloseToTray, renameDevice, desktopMode, scanDevices, setRestoreOutput, devicePower, desktopPreferences, setAutoStartNative, cleanTemporaryFiles, exportPackage, inspectPackage, importPackage, cancelPackage, PackageSummary } from '../services/desktopBridge';
-import React, { useState, useEffect } from 'react';
+import { renameDevice, desktopMode, devicePower } from '../services/desktopBridge';
+import React, { useState } from 'react';
 import {
   Monitor,
   Sun,
   Clock,
   Sliders,
   Sparkles,
-  Trash2,
-  Power,
   User,
-  ShieldCheck,
-  HardDrive,
   FlipHorizontal2,
   Flame,
 } from 'lucide-react';
@@ -192,34 +188,6 @@ export const SecondaryViews: React.FC<SecondaryViewsProps> = ({
   onNotify,
 }) => {
   const [onlineSort, setOnlineSort] = useState<'popular' | 'newest'>('popular');
-
-  // Settings local state
-  const [closeToTray, setCloseToTrayState] = useState(false);
-  const [autoStart, setAutoStart] = useState(!desktopMode);
-  const [packageProgress, setPackageProgress] = useState('');
-  useEffect(() => {
-    const update = (event: Event) => setPackageProgress((event as CustomEvent<string>).detail);
-    window.addEventListener('studio-package-progress', update);
-    return () => window.removeEventListener('studio-package-progress', update);
-  }, []);
-  const [packageBusy, setPackageBusy] = useState(false);
-  const [packagePreview, setPackagePreview] = useState<PackageSummary | null>(null);
-  const [packageThemeId, setPackageThemeId] = useState('');
-  const [restoreOutput, setRestoreOutputState] = useState(true);
-  useEffect(() => {
-    if (desktopMode) void scanDevices().then(state => setRestoreOutputState(state.restore)).catch(console.error);
-    if (desktopMode) void desktopPreferences().then(state => { setAutoStart(state.autoStart); setCloseToTrayState(state.closeToTray); }).catch(console.error);
-  }, []);
-  const [hardwareAccel, setHardwareAccel] = useState(true);
-  const [smoothFade, setSmoothFade] = useState(true);
-  const packageAction = async (action: () => Promise<void>) => {
-    if (packageBusy) return;
-    setPackageProgress('等待选择文件或处理备份…');
-    setPackageBusy(true);
-    try { await onFlushLibrary(); await action(); }
-    catch (error) { onNotify((error as Error).message); }
-    finally { setPackageBusy(false); setPackageProgress(''); }
-  };
 
   const isPortrait = activeDevice.orientation === 'portrait';
   const previewAspectRatio = isPortrait
@@ -589,6 +557,16 @@ export const SecondaryViews: React.FC<SecondaryViewsProps> = ({
                 </div>
 
                 <div className="mt-4 space-y-4 border-t border-[#F1EFF8] pt-4">
+                  {desktopMode && dev.model === 'D69' && (
+                    <label className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] font-semibold text-[#4A4660]">
+                      <span>视频文件输出</span>
+                      <select value={dev.smoothVideo ? 'smooth' : 'standard'} onChange={event => onUpdateDevice(dev.id, { smoothVideo: event.target.value === 'smooth' })}
+                        className="rounded-xl border border-[#E6E4F2] bg-[#F4F3FA] px-2.5 py-1.5">
+                        <option value="standard">标准 · 20 FPS</option>
+                        <option value="smooth">流畅 · 24 FPS</option>
+                      </select>
+                    </label>
+                  )}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between text-[12.5px]">
                       <span className="flex items-center gap-1.5 font-semibold text-[#4A4660]">
@@ -694,134 +672,11 @@ export const SecondaryViews: React.FC<SecondaryViewsProps> = ({
 
   if (section === 'settings') {
     return (
-      <div className="max-w-3xl space-y-5 rounded-[24px] bg-white p-6 shadow-[0_12px_32px_rgba(30,20,80,0.04)]">
-        <h2 className="text-[20px] font-bold text-[#1A172B]">系统与偏好设置</h2>
-        <UpdatesPanel flush={onFlushLibrary} />
-        <div className="divide-y divide-[#F1EFF8]">
-          {[
-            ...(desktopMode ? [{
-              icon: Power, title: '关闭窗口时最小化到系统托盘',
-              desc: '保留设备输出，可从托盘菜单退出软件', checked: closeToTray,
-              toggle: () => { void setCloseToTray(!closeToTray).then(v => setCloseToTrayState(v.closeToTray)).catch(e => onNotify(e.message)); },
-            }, {
-              icon: Power,
-              title: '启动时恢复上次输出',
-              desc: '按设备序列号恢复壁纸与方向，已暂停的设备保持暂停',
-              checked: restoreOutput,
-              toggle: () => { void setRestoreOutput(!restoreOutput).then(value => setRestoreOutputState(Boolean(value))).catch(console.error); },
-            }] : []),
-            {
-              icon: Power,
-              title: '开机自动启动 小屏宝PixBuddy',
-              desc: desktopMode ? '当前 Windows 用户登录后最小化启动，按恢复设置处理输出' : '系统登录后静默驻留托盘并立即恢复上次副屏内容',
-              checked: autoStart,
-              toggle: () => { if (desktopMode) void setAutoStartNative(!autoStart).then(v => setAutoStart(v.autoStart)).catch(e => onNotify(e.message)); else setAutoStart(v => !v); },
-            },
-            {
-              icon: Sparkles,
-              title: 'GPU 硬件渲染加速',
-              desc: desktopMode ? '由 WebView2 按驱动能力自动选择，暂不支持手动切换' : '使用显卡加速高帧率时钟与玻璃拟态过渡效果',
-              checked: desktopMode ? false : hardwareAccel,
-              disabled: desktopMode,
-              toggle: () => setHardwareAccel((v) => !v),
-            },
-            {
-              icon: ShieldCheck,
-              title: '丝滑淡入切换动效',
-              desc: desktopMode ? '设备切换淡入尚未接入，当前直接切换内容' : '轮播或手动更换主题时启用 300ms 柔光渐变过渡',
-              checked: desktopMode ? false : smoothFade,
-              disabled: desktopMode,
-              toggle: () => setSmoothFade((v) => !v),
-            },
-          ].map((row) => {
-            const Icon = row.icon;
-            return (
-              <div key={row.title} className="flex items-center justify-between gap-4 py-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3F0FF] text-[#5E45F8]">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="text-[14px] font-bold text-[#1A172B]">{row.title}</div>
-                    <div className="text-[12.5px] text-[#7A7690]">{row.desc}</div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={row.toggle}
-                  disabled={'disabled' in row && row.disabled}
-                  aria-label={row.title}
-                  role="switch"
-                  aria-checked={row.checked}
-                  className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                    row.checked ? 'bg-[#5E45F8]' : 'bg-[#D6D3E6]'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                      row.checked ? 'left-6' : 'left-1'
-                    }`}
-                  />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center justify-between rounded-2xl bg-[#F8F7FC] p-4">
-          <div className="flex items-center gap-3">
-            <HardDrive className="h-5 w-5 text-[#5E45F8]" />
-            <div>
-              <div className="text-[13.5px] font-bold text-[#1A172B]">临时导入文件</div>
-              <div className="font-mono-tabular text-[12px] text-[#7A7690]">仅清理未使用的导入残留，保留素材与工程</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => { if (desktopMode) void cleanTemporaryFiles().then(v => onNotify(`已清理 ${(v.bytes / 1048576).toFixed(2)} MiB 临时文件`)).catch(e => onNotify(e.message)); }}
-            className="rounded-xl bg-white px-4 py-2 text-[12.5px] font-semibold text-[#5E45F8] shadow-sm hover:bg-[#F3F0FF]"
-          >
-            立即清理
-          </button>
-        </div>
-        {desktopMode && <section className="space-y-3 rounded-2xl border border-[#E6E4F2] bg-[#F8F7FC] p-4">
-          <h3 className="font-bold text-[#1A172B]">备份、迁移与工程包</h3>
-          <p className="text-[12px] text-[#7A7690]">完整备份包含资源库、回收素材、图片和视频依赖、列表、定时及设备状态。工程包可独立导入另一台电脑。</p>
-          <div className="flex flex-wrap gap-2">
-            {packageBusy && <p role="status" className="w-full text-xs text-[#7A7690]">{packageProgress}</p>}
-            <button disabled={packageBusy} className="rounded-xl bg-[#5E45F8] px-3 py-2 text-[12px] font-semibold text-white disabled:opacity-50" onClick={() => void packageAction(async () => { const result = await exportPackage(); if (!result.cancelled) onNotify('完整备份已保存：' + result.path); })}>导出完整备份</button>
-            <button disabled={packageBusy} className="rounded-xl border bg-white px-3 py-2 text-[12px]" onClick={() => void packageAction(async () => { const result = await inspectPackage(); if (!result.cancelled) setPackagePreview(result); })}>导入或恢复备份包</button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <select aria-label="选择导出工程" value={packageThemeId} onChange={e => setPackageThemeId(e.target.value)} className="max-w-full rounded-xl border bg-white p-2 text-[12px]">
-              <option value="">选择一个工程或素材</option>{themes.map(t => <option key={t.id} value={t.id}>{t.displayName}</option>)}
-            </select>
-            <button disabled={packageBusy || !packageThemeId} className="rounded-xl border bg-white px-3 py-2 text-[12px] disabled:opacity-50" onClick={() => void packageAction(async () => { const result = await exportPackage(packageThemeId); if (!result.cancelled) onNotify('工程包已保存：' + result.path); })}>导出工程包</button>
-          </div>
-          {packageBusy && <p role="status" className="text-[12px]">正在校验或传输，请勿关闭软件…</p>}
-          {packagePreview && <div role="dialog" aria-label="备份包导入预览" className="space-y-3 rounded-xl border bg-white p-4 text-[12px]">
-            <p>已通过完整性校验：{packagePreview.themes} 项素材、{packagePreview.playlists} 个列表、{packagePreview.schedules} 条定时。</p><p>{packagePreview.note}</p>
-            <div className="flex flex-wrap gap-2">{(['merge', ...(packagePreview.scope === 'workspace' ? ['restore'] : [])] as ('merge' | 'restore')[]).map(mode => <button key={mode} disabled={packageBusy} className="rounded-lg border px-3 py-2" onClick={() => void packageAction(async () => {
-              const result = await importPackage(packagePreview.token, mode);
-              Object.entries(result.preferences ?? {}).forEach(([key, value]) => {
-                  if (typeof value !== 'string') return;
-                  if (key === 'd92-te-custom-assets-v1') {
-                    const incoming = JSON.parse(value);
-                    if (!Array.isArray(incoming)) throw new Error('自定义素材预设格式无效。');
-                    const existing = mode === 'merge' ? JSON.parse(localStorage.getItem(key) || '[]') : [];
-                    const merged = [...existing];
-                    for (const preset of incoming) {
-                      if (merged.some(item => JSON.stringify(item.elements) === JSON.stringify(preset.elements) && item.name === preset.name)) continue;
-                      merged.push({ ...preset, id: merged.some(item => item.id === preset.id) ? crypto.randomUUID() : preset.id });
-                    }
-                    localStorage.setItem(key, JSON.stringify(merged));
-                  } else if (mode === 'restore' && key.startsWith('studio-')) localStorage.setItem(key, value);
-                });
-              location.reload();
-            })}>{mode === 'merge' ? '合并导入，保留原内容' : '恢复整份备份并暂停输出'}</button>)}<button disabled={packageBusy} onClick={() => { setPackagePreview(null); void cancelPackage().catch(e => onNotify(e.message)); }}>取消</button></div>
-          </div>}
-        </section>}
-      </div>
+      <SettingsView
+        themes={themes}
+        onFlushLibrary={onFlushLibrary}
+        onNotify={onNotify}
+      />
     );
   }
 

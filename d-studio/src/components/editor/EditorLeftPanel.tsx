@@ -1674,6 +1674,30 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
                     canvasSize: isPortrait ? 17 : 26,
                   },
                   {
+                    label: '晨雾竖线钟',
+                    style: 'split-slate' as const,
+                    font: '',
+                    defaultSec: false,
+                    thumbSize: 20,
+                    canvasSize: isPortrait ? 15 : 23,
+                  },
+                  {
+                    label: '绯红大字钟',
+                    style: 'crimson-poster' as const,
+                    font: '',
+                    defaultSec: true,
+                    thumbSize: 22,
+                    canvasSize: isPortrait ? 15 : 24,
+                  },
+                  {
+                    label: '红线极细钟',
+                    style: 'redline-cn' as const,
+                    font: '',
+                    defaultSec: true,
+                    thumbSize: 18,
+                    canvasSize: isPortrait ? 13 : 20,
+                  },
+                  {
                     label: '模拟指针表盘',
                     style: 'analog' as const,
                     font: '',
@@ -1748,7 +1772,7 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => onInsertElements(preset.build(isPortrait, timeUse24, timeShowSec), preset.label)}
+                  onClick={() => onInsertElements(preset.build(isPortrait, timeUse24, timeShowSec, layoutSize[0] / layoutSize[1]), preset.label)}
                   className="overflow-hidden rounded-xl border border-[#E6E4F2] bg-white text-left hover:border-[#5E45F8]"
                 >
                   <div className="h-16 overflow-hidden bg-[#100D20]">

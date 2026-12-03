@@ -1,6 +1,7 @@
 import { BgConfig, EditorElement } from '../types/editor';
 import { makeElement } from './editorCatalog';
 import { EXTRA_TIME_DATE_PRESETS } from './timeDatePresetsExtra';
+import { BATCH3_TIME_DATE_PRESETS } from './timeDatePresetsBatch3';
 
 export type TimeDatePresetCategory = 'time-date' | 'time-only' | 'date-only';
 
@@ -11,7 +12,7 @@ export interface CreativeTimeDatePreset {
   badge: string;
   previewBg?: BgConfig;
   buildPreview: (h24: boolean, sec: boolean) => EditorElement[];
-  build: (isPortrait: boolean, h24: boolean, sec: boolean) => EditorElement[];
+  build: (isPortrait: boolean, h24: boolean, sec: boolean, canvasRatio?: number) => EditorElement[];
 }
 
 const DARK_INK: BgConfig = { kind: 'style', style: 'ink', dim: 0, blur: 0, fit: 'cover' };
@@ -1509,4 +1510,5 @@ export const CREATIVE_TIME_DATE_PRESETS: CreativeTimeDatePreset[] = [
     ],
   },
   ...EXTRA_TIME_DATE_PRESETS,
+  ...BATCH3_TIME_DATE_PRESETS,
 ];

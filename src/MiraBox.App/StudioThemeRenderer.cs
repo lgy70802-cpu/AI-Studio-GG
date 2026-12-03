@@ -48,7 +48,7 @@ internal sealed class StudioThemeRenderer : IDisposable
     [DllImport("user32.dll")]
     static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
 
-    public async Task Initialize(CoreWebView2Environment environment, string mediaRoot, JsonNode theme, bool portrait, int? layoutIndex, CancellationToken cancellationToken = default)
+    public async Task Initialize(CoreWebView2Environment environment, string mediaRoot, JsonNode theme, bool portrait, int? layoutIndex, CancellationToken cancellationToken = default, StudioHardwareTelemetry? hardwareTelemetry = null)
     {
         window.Show();
         var handle = new WindowInteropHelper(window).Handle;
@@ -63,10 +63,24 @@ internal sealed class StudioThemeRenderer : IDisposable
         view.CoreWebView2.SetVirtualHostNameToFolderMapping("studio.local", Path.Combine(AppContext.BaseDirectory, "Web"), CoreWebView2HostResourceAccessKind.DenyCors);
         view.CoreWebView2.SetVirtualHostNameToFolderMapping("media.studio.local", mediaRoot, CoreWebView2HostResourceAccessKind.Allow);
         view.CoreWebView2.NavigationStarting += (_, e) => { if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Host != "studio.local") e.Cancel = true; };
-        view.CoreWebView2.WebMessageReceived += (_, e) =>
+        view.CoreWebView2.WebMessageReceived += async (_, e) =>
         {
             if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source) || source.Host != "studio.local") return;
             var message = JsonNode.Parse(e.WebMessageAsJson);
+            if (message?["command"]?.GetValue<string>() == "hardware-telemetry" &&
+                message["id"]?.GetValue<string>() is { } id)
+            {
+                try
+                {
+                    var result = hardwareTelemetry is null ? null : await hardwareTelemetry.Read();
+                    if (!disposed) view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result }));
+                }
+                catch (Exception ex)
+                {
+                    if (!disposed) view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, error = ex.Message }));
+                }
+                return;
+            }
             if (message?["event"]?.GetValue<string>() == "renderer-loaded") loaded.TrySetResult();
             if (message?["event"]?.GetValue<string>() == "render-heartbeat" && message["token"]?.GetValue<string>() == token)
                 heartbeat = System.Diagnostics.Stopwatch.GetTimestamp();

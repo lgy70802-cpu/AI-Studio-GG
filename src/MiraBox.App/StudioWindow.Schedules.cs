@@ -76,6 +76,7 @@ public sealed partial class StudioWindow
             if (warning != null) { scheduleState.Finish(receipt, "跳过", warning); return; }
             if (!connectedSerials.Contains(rule.DeviceId))
             { scheduleState.Finish(receipt, "跳过", "设备离线，本次不补发；恢复连接后沿用设备原播放意图"); return; }
+            if (!manual && rule.Action is "theme" or "playlist") await RequirePixBuddyUsage(interactive: false);
             await EndThemePreview(rule.DeviceId, true);
             var previous = saved[rule.DeviceId];
             var target = previous with { Portrait = rule.Portrait, Brightness = rule.Brightness ?? previous.Brightness };

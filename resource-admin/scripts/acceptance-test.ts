@@ -137,7 +137,7 @@ async function main() {
   const updCheck = await req('/api/client/v1/updates/check', {
     method: 'POST',
     body: JSON.stringify({ refs: [{ cloudTemplateId: tplId, cloudVersion: '1.0.0' }] }),
-  });
+  }, token);
   assert.equal(updCheck.data.updates.length, 1);
   assert.equal(updCheck.data.updates[0].latestVersion, '1.1.0');
 
@@ -168,12 +168,12 @@ async function main() {
   console.log('5. Testing 1000+ resource pagination & search...');
   const seedRes = await req('/api/admin/acceptance/seed-1000', { method: 'POST', body: JSON.stringify({ count: 1000 }) }, token);
   assert.equal(seedRes.status, 200);
-  const page1 = await req('/api/client/v1/catalog?page=1&limit=25&deviceModel=D92');
+  const page1 = await req('/api/client/v1/catalog?page=1&limit=25&deviceModel=D92', {}, token);
   assert.equal(page1.status, 200);
   assert.ok(page1.data.total >= 500, `Expected >=500 D92 items, got ${page1.data.total}`);
   assert.equal(page1.data.items.length, 25);
 
-  const searchRes = await req('/api/client/v1/catalog?search=压测资源%20%230500');
+  const searchRes = await req('/api/client/v1/catalog?search=压测资源%20%230500', {}, token);
   assert.equal(searchRes.status, 200);
   assert.ok(searchRes.data.items.some((x: any) => x.name.includes('#0500')));
 
@@ -187,7 +187,7 @@ async function main() {
       userTier: 'vip',
       supportedCapabilities: ['music-info', 'pomodoro'],
     }),
-  });
+  }, token);
   assert.equal(blockedRes.status, 426);
 
   const blockedCap = await req('/api/client/v1/resources/tpl-nextgen-shader/download', {
@@ -199,7 +199,7 @@ async function main() {
       userTier: 'vip',
       supportedCapabilities: ['music-info'],
     }),
-  });
+  }, token);
   assert.equal(blockedCap.status, 422);
   assert.equal(blockedCap.data.code, 'UNSUPPORTED_CAPABILITY');
 

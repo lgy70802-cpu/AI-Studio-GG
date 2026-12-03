@@ -14,7 +14,7 @@ public sealed partial class StudioWindow : Window
 {
     internal sealed record SavedDevice(string Serial, string Model, bool Portrait = false, bool Flipped = false,
         bool Playing = false, string? ThemeId = null, string? ImageFile = null, string? ThemeName = null, string? VideoFile = null, string? ThemeFile = null,
-        int Brightness = 100, int StandbyMinutes = 0, bool ManualStandby = false);
+        int Brightness = 100, int StandbyMinutes = 0, bool ManualStandby = false, bool SmoothVideo = false);
     readonly object logGate = new();
     readonly WebView2 browser = new();
     readonly Dictionary<string, SavedDevice> saved = new();
@@ -34,6 +34,7 @@ public sealed partial class StudioWindow : Window
     bool closing;
     bool closed;
     readonly CancellationTokenSource shutdown = new();
+    readonly StudioHardwareTelemetry hardwareTelemetry = new();
     long lastMainMessage = System.Diagnostics.Stopwatch.GetTimestamp();
     readonly JsonSerializerOptions json = new() { PropertyNameCaseInsensitive = true };
     public StudioWindow()
@@ -105,6 +106,7 @@ public sealed partial class StudioWindow : Window
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             closing = true;
             shutdown.Cancel();
+            hardwareTelemetry.Dispose();
             pluginPreviewWindow?.Close();
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnSystemPower;
             reconnect.Stop();
@@ -259,8 +261,11 @@ public sealed partial class StudioWindow : Window
         if (themeRenderer != null)
         {
             var scene = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(dataRoot, device.ThemeFile!)))!;
-            var fps = ThemeHasMotion(scene["editorProject"]) ? (device.Model == "D69" ? 8 : D92StaticOutput.MaxLiveFps) : 1;
-            output.LiveFramesPerSecond = fps;
+            var animated = ThemeHasMotion(scene["editorProject"]);
+            var fps = animated ? D92StaticOutput.MaxLiveFps : 1;
+            var d69Animated = animated && device.Model == "D69";
+            output.LiveFramesPerSecond = d69Animated ? 20 : fps;
+            output.PreferFreshLiveFrames = d69Animated;
             output.SubmitStill(jpeg, device.ThemeName, "clock");
             themeSessions[device.Serial] = new(themeRenderer, output, device, fps);
             themePreviews[device.Serial] = themePreview!;
@@ -297,7 +302,7 @@ public sealed partial class StudioWindow : Window
         {
             output.VideoPerformance += new D92Diagnostics(dataRoot).RecordVideoPerformance;
             var profile = device.Model == "D69"
-                ? new DeskDisplay.Core.Models.UsbVideoPreferences(20, true, 80)
+                ? new DeskDisplay.Core.Models.UsbVideoPreferences(device.SmoothVideo ? 24 : 20, true, 80)
                 : D92StaticOutput.SmoothVideoProfile;
             output.SubmitVideo(ManagedVideoPath(device), device.ThemeName, profile: profile);
         }
@@ -358,12 +363,59 @@ public sealed partial class StudioWindow : Window
         if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var origin) || origin.Host != "studio.local") return;
         using (var control = JsonDocument.Parse(args.WebMessageAsJson))
         {
+            if (control.RootElement.TryGetProperty("command", out var projectRequest) && projectRequest.GetString() == "playback-preview-project")
+            {
+                var message = control.RootElement;
+                var projectRequestId = message.GetProperty("id").GetString();
+                var serial = message.GetProperty("serial").GetString();
+                var revision = message.GetProperty("revision").GetString();
+                try
+                {
+                    JsonElement? project = null;
+                    if (serial is not null && revision is not null && saved.TryGetValue(serial, out var device) && device.ThemeFile == revision)
+                    {
+                        var path = Path.Combine(dataRoot, Path.GetFileName(revision));
+                        project = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(path, shutdown.Token));
+                    }
+                    Reply(new { id = projectRequestId, result = project });
+                }
+                catch (Exception ex) { Reply(new { id = projectRequestId, error = ex.Message }); }
+                return;
+            }
+            if (control.RootElement.TryGetProperty("command", out var preview) && preview.GetString() == "playback-preview-frame")
+            {
+                var message = control.RootElement;
+                var serial = message.GetProperty("serial").GetString();
+                var themeId = message.GetProperty("themeId").GetString();
+                var portrait = message.GetProperty("portrait").GetBoolean();
+                var frame = serial is not null && saved.TryGetValue(serial, out var device) && device.ThemeId == themeId &&
+                    device.Portrait == portrait && device.Playing && !standbySerials.Contains(serial) && pluginOutputs.ContainsKey(serial)
+                    ? themePreviews.GetValueOrDefault(serial) : null;
+                Reply(new { id = message.GetProperty("id").GetString(), result = frame });
+                return;
+            }
+            if (control.RootElement.TryGetProperty("command", out var telemetry) && telemetry.GetString() == "hardware-telemetry")
+            {
+                var telemetryId = control.RootElement.GetProperty("id").GetString();
+                try { Reply(new { id = telemetryId, result = await hardwareTelemetry.Read() }); }
+                catch (Exception ex) { Reply(new { id = telemetryId, error = ex.Message }); }
+                return;
+            }
             if (control.RootElement.TryGetProperty("command", out var account) &&
-                account.GetString() is "pixbuddy-login" or "pixbuddy-logout")
+                account.GetString() is "pixbuddy-login" or "pixbuddy-logout" or "pixbuddy-status" or "pixbuddy-config"
+                    or "pixbuddy-send-code" or "pixbuddy-verify-code" or "pixbuddy-register" or "pixbuddy-reset"
+                    or "pixbuddy-redeem" or "pixbuddy-bind" or "pixbuddy-change-password" or "pixbuddy-devices" or "pixbuddy-revoke")
             {
                 var accountId = control.RootElement.GetProperty("id").GetString();
                 try { Reply(new { id = accountId, result = await PixBuddyAccountCommand(account.GetString()!, control.RootElement) }); }
                 catch (Exception ex) { Reply(new { id = accountId, error = ex.Message }); }
+                return;
+            }
+            if (control.RootElement.TryGetProperty("command", out var usage) && usage.GetString() == "pixbuddy-check-usage")
+            {
+                var usageId = control.RootElement.GetProperty("id").GetString();
+                try { await RequirePixBuddyUsage(); Reply(new { id = usageId, result = true }); }
+                catch (Exception ex) { Reply(new { id = usageId, error = ex.Message }); }
                 return;
             }
             if (control.RootElement.TryGetProperty("command", out var online) &&
@@ -373,6 +425,8 @@ public sealed partial class StudioWindow : Window
                 try
                 {
                     var command = online.GetString()!;
+                    if (command is "online-template-download" or "online-wallpaper-download")
+                        await RequirePixBuddyUsage(online: true);
                     var result = command == "online-artwork" ? await OnlineArtwork(control.RootElement) :
                         command.StartsWith("online-template", StringComparison.Ordinal)
                         ? await OnlineTemplateCommand(command, control.RootElement)
@@ -431,6 +485,11 @@ public sealed partial class StudioWindow : Window
             var message = document.RootElement;
             id = message.GetProperty("id").GetString();
             var command = message.GetProperty("command").GetString();
+            if (command is "apply" or "apply-media" or "theme-preview" or "refresh-current-media"
+                or "playlist-start" or "playlist-step" or "schedule-run" or "package-export"
+                or "craft-preview" or "craft-settings" or "craft-configure" or "craft-apply"
+                or "craft-import" or "craft-remove" or "craft-cover")
+                await RequirePixBuddyUsage();
             var detected = await Task.Run(() => D92HidDevice.EnumerateSupported().GroupBy(d => d.SerialNumber).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray());
             connectedSerials = detected.Select(d => d.SerialNumber).ToHashSet();
             foreach (var d in detected) saved.TryAdd(d.SerialNumber, new(d.SerialNumber, d.ModelKey));
@@ -442,6 +501,19 @@ public sealed partial class StudioWindow : Window
             else if (command == "device-power")
             {
                 await PowerCommand(message.GetProperty("serial").GetString()!, message); result = true;
+            }
+            else if (command == "device-video-mode")
+            {
+                var serial = message.GetProperty("serial").GetString();
+                if (serial is null || !saved.TryGetValue(serial, out var device) || device.Model != "D69")
+                    throw new InvalidOperationException("此视频选项仅适用于 D69。");
+                await EndThemePreview(serial, true);
+                device = saved[serial];
+                var next = device with { SmoothVideo = message.GetProperty("smooth").GetBoolean() };
+                saved[serial] = next;
+                try { Save(); }
+                catch { saved[serial] = device; throw; }
+                result = true;
             }
             else if (command == "window-preferences")
             {
@@ -554,6 +626,12 @@ public sealed partial class StudioWindow : Window
             else if (command == "library-save")
             {
                 var snapshot = System.Text.Json.Nodes.JsonNode.Parse(message.GetProperty("snapshot").GetRawText())!.AsObject();
+                var previousThemes = librarySnapshot?["themes"]?.AsArray();
+                var previousProjects = previousThemes?.Where(theme => theme?["editorProject"] is not null)
+                    .ToDictionary(theme => theme!["id"]!.GetValue<string>(), theme => theme!["editorProject"]);
+                if (snapshot["themes"]!.AsArray().Any(theme => theme?["editorProject"] is { } project &&
+                    !System.Text.Json.Nodes.JsonNode.DeepEquals(project, previousProjects?.GetValueOrDefault(theme["id"]!.GetValue<string>()))))
+                    await RequirePixBuddyUsage();
                 try { library.Save(snapshot); librarySnapshot = snapshot; scheduleState.Reconcile(ScheduleDefinitions(), DateTime.Now); SaveSchedules(); librarySaveFailed = false; }
                 catch { librarySaveFailed = true; throw; }
                 foreach (var theme in snapshot["themes"]!.AsArray())
@@ -582,7 +660,7 @@ public sealed partial class StudioWindow : Window
                         resolution = d.Portrait ? height + " × " + width : width + " × " + height,
                         refreshRate = "—", brightness = d.Brightness, orientation = d.Portrait ? "portrait" : "landscape",
                         flipped = d.Flipped, sleepMinutes = d.StandbyMinutes, standby = standbySerials.Contains(d.Serial), hardwareBrightness = false, hardwarePower = false,
-                        firmware = "—", themeId = d.ThemeId, themeName = d.ThemeName, preview,
+                        firmware = "—", themeId = d.ThemeId, themeName = d.ThemeName, preview, playbackProjectRevision = d.ThemeFile,
                         frames = outputs.TryGetValue(d.Serial, out var active) ? active.Frames : 0, playing = online && d.Playing && written.Contains(d.Serial) && !standbySerials.Contains(d.Serial), wantsPlaying = d.Playing,
                         playlistId = bound ? progress?.PlaylistId : null,
                         playlistRunning = bound && progress?.Running == true && d.Playing,
@@ -590,7 +668,9 @@ public sealed partial class StudioWindow : Window
                         playlistMessage = progress?.Message,
                         videoPosition = outputs.GetValueOrDefault(d.Serial)?.VideoProgress?.Position.TotalSeconds,
                         videoDuration = outputs.GetValueOrDefault(d.Serial)?.VideoProgress?.Duration?.TotalSeconds,
+                        smoothVideo = d.SmoothVideo,
                         videoFps = outputs.GetValueOrDefault(d.Serial)?.VideoRate?.ActualFps,
+                        videoTargetFps = outputs.GetValueOrDefault(d.Serial)?.VideoRate?.EffectiveFps,
                         renderFps = themeSessions.GetValueOrDefault(d.Serial)?.ActualFps,
                         usbFps = themeSessions.GetValueOrDefault(d.Serial)?.UsbFps,
                         outputStatus = !online ? "设备离线" : standbySerials.Contains(d.Serial) ? "黑屏待机（背光保持）" : themeErrors.GetValueOrDefault(d.Serial) ?? errors.GetValueOrDefault(d.Serial) ?? progress?.Message ?? (written.Contains(d.Serial) ? "正在输出" : d.Playing ? "等待恢复输出" : "已暂停输出") };
@@ -669,6 +749,7 @@ public sealed partial class StudioWindow : Window
                 {
                     await themeOutput.Renderer.SetPaused(!next.Playing);
                     themeOutput.Paused = !next.Playing;
+                    themeOutput.Output.LiveFramePaused = themeOutput.Paused;
                     saved[serial] = next; Save(); Reply(new { id, result = true }); return;
                 }
                 if (command == "configure" && next.Portrait == previous.Portrait && next.Flipped == previous.Flipped &&

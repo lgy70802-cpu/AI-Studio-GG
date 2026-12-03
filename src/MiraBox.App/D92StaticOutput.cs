@@ -344,6 +344,27 @@ internal sealed partial class D92StaticOutput : IDisposable
     internal long DistinctLiveFrames => Interlocked.Read(ref distinctLiveFrames);
     internal double LastWriteMilliseconds => Volatile.Read(ref lastWriteMilliseconds);
     internal int LiveFramesPerSecond { get; set; } = 1;
+    internal bool PreferFreshLiveFrames { get; set; }
+    internal volatile bool LiveFramePaused;
+    TaskCompletionSource? nextLiveFrame;
+    double maximumLiveFrameGapMs;
+
+    internal double TakeMaximumLiveFrameGapMs() => Interlocked.Exchange(ref maximumLiveFrameGapMs, 0);
+
+    async Task WaitForLiveFrame(byte[]? previous, CancellationToken token)
+    {
+        if (previous is null) return;
+        Task changed;
+        lock (gate)
+        {
+            if (!ReferenceEquals(previous, frame)) return;
+            nextLiveFrame ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+            changed = nextLiveFrame.Task;
+        }
+        // Keep the device fed when rendering pauses or an animation stops producing frames.
+        try { await changed.WaitAsync(TimeSpan.FromMilliseconds(35), token).ConfigureAwait(false); }
+        catch (TimeoutException) { }
+    }
 
     public bool RefreshStill(Guid id, byte[] jpeg)
     {
@@ -351,6 +372,8 @@ internal sealed partial class D92StaticOutput : IDisposable
         {
             if (IsStopping || videoPath != null || submission.Id != id || submission.Mode != "clock") return false;
             Volatile.Write(ref frame, jpeg);
+            nextLiveFrame?.TrySetResult();
+            nextLiveFrame = null;
             return true;
         }
     }
@@ -474,6 +497,8 @@ internal sealed partial class D92StaticOutput : IDisposable
             double maxFrameIntervalMs = 0;
             bool transportBlocked = false;
             byte[]? displayFrame = null, previousLiveFrame = null;
+            byte[]? sourceFrame = null, previousLiveSource = null;
+            long lastFreshDelivery = 0;
             var previousFrames = Frames;
             var previousConnections = Connections;
             sender.FrameCompleted += result =>
@@ -485,6 +510,16 @@ internal sealed partial class D92StaticOutput : IDisposable
                     !ReferenceEquals(previousLiveFrame, deliveredFrame))
                 {
                     previousLiveFrame = deliveredFrame;
+                    previousLiveSource = sourceFrame;
+                    var now = Stopwatch.GetTimestamp();
+                    if (lastFreshDelivery != 0 && PreferFreshLiveFrames)
+                    {
+                        var gap = Stopwatch.GetElapsedTime(lastFreshDelivery, now).TotalMilliseconds;
+                        double previous;
+                        do { previous = Volatile.Read(ref maximumLiveFrameGapMs); }
+                        while (gap > previous && Interlocked.CompareExchange(ref maximumLiveFrameGapMs, gap, previous) != previous);
+                    }
+                    lastFreshDelivery = now;
                     Interlocked.Increment(ref distinctLiveFrames);
                 }
                 if (rendered.Id != lastWritten)
@@ -625,7 +660,13 @@ internal sealed partial class D92StaticOutput : IDisposable
                     await Task.Delay(1000, token).ConfigureAwait(false);
                     return displayFrame = DisplayFrame(CurrentStill, true);
                 }
-                return displayFrame = DisplayFrame(await RenderFrame(token).ConfigureAwait(false), false);
+                if (path == null && PreferFreshLiveFrames)
+                {
+                    if (LiveFramePaused) lastFreshDelivery = 0;
+                    else await WaitForLiveFrame(previousLiveSource, token).ConfigureAwait(false);
+                }
+                sourceFrame = await RenderFrame(token).ConfigureAwait(false);
+                return displayFrame = DisplayFrame(sourceFrame, false);
             }
 
             async Task<byte[]> RenderFrame(CancellationToken token)

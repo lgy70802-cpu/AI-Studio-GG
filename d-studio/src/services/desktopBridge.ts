@@ -1,5 +1,5 @@
 import { CLIENT_ENGINE_VERSION } from '../types/editor';
-import type { DeviceInfo } from '../data/themes';
+import type { DeviceInfo, ThemeItem } from '../data/themes';
 
 type Bridge = {
   postMessage(message: unknown): void;
@@ -11,7 +11,8 @@ const session = crypto.randomUUID();
 let sequence = 0;
 const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
 bridge?.addEventListener('message', event => {
-  const { id, result, error, progress, updateProgress, accountExpired } = event.data;
+  const { id, result, error, progress, updateProgress, accountExpired, usageRequired } = event.data;
+  if (usageRequired) window.dispatchEvent(new Event('pixbuddy-usage-required'));
   if (accountExpired) {
     window.dispatchEvent(new Event('pixbuddy-account-expired'));
     return;
@@ -34,6 +35,8 @@ function request<T>(command: string, payload: object = {}): Promise<T> {
     }, command === 'online-wallpaper-download' ? 900000 : command === 'video-finish' ? 360000 : 60000);
   });
 }
+export type HardwareSample = { cpuLoad: number | null; cpuTemp: number | null; gpuLoad: number | null; gpuTemp: number | null; memoryLoad: number | null };
+export const readHardwareTelemetry = () => request<HardwareSample>('hardware-telemetry');
 export interface OrientationUse { Serial: string; Portrait: boolean; ThemeId: string; UsedAt: number }
 export const scanDevices = () => request<{ orientationHistory?: OrientationUse[]; selected?: string; restore: boolean; scheduling: ScheduleRuntime; devices: DeviceInfo[] }>('devices');
 export async function outputImage(device: DeviceInfo, source: string, themeId: string, themeName: string) {
@@ -49,8 +52,16 @@ export async function outputImage(device: DeviceInfo, source: string, themeId: s
   return request('apply', { serial: device.serial, portrait: device.orientation === 'portrait', flipped: device.flipped, themeId, themeName, image });
 }
 
+export const playbackPreviewProject = (serial: string, revision: string) =>
+  request<ThemeItem | null>('playback-preview-project', { serial, revision });
+
+export const playbackPreviewFrame = (serial: string, themeId: string, portrait: boolean) =>
+  request<string | null>('playback-preview-frame', { serial, themeId, portrait });
+
 export const configureDevice = (serial: string, patch: { portrait?: boolean; flipped?: boolean; playing?: boolean }) =>
   request('configure', { serial, ...patch });
+export const setDeviceVideoMode = (serial: string, smooth: boolean) =>
+  request<boolean>('device-video-mode', { serial, smooth });
 export const devicePower = (serial: string, patch: { brightness?: number; sleepMinutes?: number; action?: 'standby' | 'wake' }) => request('device-power', { serial, ...patch });
 export const desktopPreferences = () => request<{ autoStart: boolean; closeToTray: boolean }>('desktop-preferences');
 export const setAutoStartNative = (enabled: boolean) => request<{ autoStart: boolean; closeToTray: boolean }>('desktop-autostart', { enabled });
@@ -170,9 +181,9 @@ export const readBuiltinResources = () => request<{
   manifest?: import('../types/editor').EditorThemeProject;
 }[]>('builtin-resources');
 
-export type PixBuddyAccountUser = { id: string; email: string; displayName: string };
-export const loginPixBuddyAccount = (email: string, password: string) =>
-  request<PixBuddyAccountUser | null>('pixbuddy-login', { email, password });
-export const logoutPixBuddyAccount = () => request<boolean | null>('pixbuddy-logout');
+export type PixBuddyAccountUser = { id: string; email: string | null; phone: string | null; emailVerified: number; displayName: string; usageExpiresAt: number };
+export type PixBuddyDeviceSession = { id: string; label: string; lastUsedAt: number; current: number };
+export const checkPixBuddyUsage = () => request<boolean>('pixbuddy-check-usage');
+export const accountCommand = <T>(action: string, payload: object = {}) => request<T>('pixbuddy-' + action, { payload });
 
 export const loadOnlineArtwork = (url: string) => request<string | null>('online-artwork', { url });

@@ -17,7 +17,7 @@ import {
   ScreenOrientation,
   ThemeItem,
 } from '../data/themes';
-import { ThemeArtwork } from './ThemeArtwork';
+import { PlaybackArtwork } from './PlaybackArtwork';
 import { PomodoroRuntimeState } from './PluginWidgets';
 import { PortraitPosterCard } from './PortraitPosterCard';
 import { LandscapePosterCard } from './LandscapePosterCard';
@@ -26,6 +26,7 @@ interface HomeDashboardProps {
   recentItems?: ThemeItem[];
   themes: ThemeItem[];
   activeTheme: ThemeItem;
+  previewSource?: ThemeItem;
   activeDevice: DeviceInfo;
   isPlaying: boolean;
   overlayPlugins?: PluginItem[];
@@ -47,6 +48,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   themes,
   recentItems,
   activeTheme,
+  previewSource,
   activeDevice,
   isPlaying,
   overlayPlugins,
@@ -161,11 +163,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             isPortrait ? 'w-[216px] sm:w-[236px] max-w-full' : ''
           }`}
         >
-          <ThemeArtwork
+          <PlaybackArtwork
             theme={activeTheme}
+            source={previewSource}
+            device={activeDevice}
             className="h-full w-full"
             showClock={true}
-            liveTick={isPlaying}
+            playing={isPlaying}
             compact={isPortrait}
             portrait={isPortrait}
             overlayPlugins={overlayPlugins}
@@ -181,7 +185,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {isPlaying && activeDevice.renderFps != null && activeDevice.renderFps > 0 && <span>合成 {activeDevice.renderFps.toFixed(1)} FPS</span>}
           {isPlaying && activeDevice.usbFps != null && activeDevice.usbFps > 0 && <span title="USB 写入的不同画面帧率">USB {activeDevice.usbFps.toFixed(1)} FPS</span>}
           {activeDevice.videoDuration != null && <span className="font-mono-tabular">
-            {Math.floor(activeDevice.videoPosition ?? 0)} / {Math.round(activeDevice.videoDuration)}s · {(activeDevice.videoFps ?? 0).toFixed(1)} FPS
+            {Math.floor(activeDevice.videoPosition ?? 0)} / {Math.round(activeDevice.videoDuration)}s · {(activeDevice.videoFps ?? 0).toFixed(1)} FPS{activeDevice.videoTargetFps != null && ` / 目标 ${activeDevice.videoTargetFps}`}
           </span>}
           <span aria-hidden="true">·</span>
           <span>{activeDevice.refreshRate}</span>

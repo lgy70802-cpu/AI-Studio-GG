@@ -185,7 +185,16 @@ public sealed partial class StudioWindow
     }
     async Task AdvancePlaylist(StudioPlaylistProgress progress, StudioPlaylistDefinition playlist, int index)
     {
-        try { await CommitPlaylistFrame(progress, playlist, index, true); }
+        try
+        {
+            try { await RequirePixBuddyUsage(interactive: false); }
+            catch
+            {
+                progress.Running = false;
+                throw;
+            }
+            await CommitPlaylistFrame(progress, playlist, index, true);
+        }
         catch (Exception ex) { progress.Message = ex.Message; errors[progress.Serial] = ex.Message; }
         finally { playlistWorking.Remove(progress.Serial); playlistTicks[progress.Serial] = Stopwatch.GetTimestamp(); }
     }

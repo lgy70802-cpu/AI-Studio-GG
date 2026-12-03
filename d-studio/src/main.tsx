@@ -3,6 +3,9 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { DeviceRenderer } from './DeviceRenderer';
+import { hydrateCustomFonts } from './services/customFontStore';
+
+void hydrateCustomFonts();
 
 const output = new URLSearchParams(location.search).has('device-render');
 if (output) {

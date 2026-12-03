@@ -1,10 +1,14 @@
+import { desktopMode, readHardwareTelemetry, type HardwareSample } from '../../services/desktopBridge';
 import { FlipClock } from '../widgets/FlipClock';
 import {
+  CrimsonPosterClock,
   FlipDarkClock,
   FlipLightCapsuleClock,
+  RedlineCnClock,
   RollerClock,
   SegmentClock,
   SplitCalendarClock,
+  SplitSlateClock,
 } from '../widgets/ClockStylePresets';
 import React, { useEffect, useState } from 'react';
 import {
@@ -24,9 +28,9 @@ import {
 import {
   BUILTIN_BG_STYLES,
   EDITOR_TIMEZONES,
-  FONT_CSS_MAP,
   PLUGIN_CAPABILITY_REGISTRY,
 } from '../../data/editorCatalog';
+import { resolveEditorFontCss, useCustomFonts } from '../../services/customFontStore';
 import {
   CraftAquariumWidget,
   CraftLyricsWidget,
@@ -142,35 +146,86 @@ function getTimeParts(tz: ClockElement['tz'], live: boolean, now: Date) {
 
 function getZonedCalendarParts(tz: ClockElement['tz'], live: boolean, now: Date) {
   if (!live) {
-    return { weekdayName: 'Tuesday', dayNum: '30', monthName: 'August' };
+    return {
+      weekdayName: 'Thursday',
+      weekdayShort: 'THU',
+      dayNum: '17',
+      monthName: 'September',
+      monthShort: 'SEP',
+      monthNum: '09',
+      yearNum: '2026',
+      weekdayCn: '周四',
+    };
   }
   const zone = EDITOR_TIMEZONES.find((z) => z.id === tz) ?? EDITOR_TIMEZONES[0];
   try {
-    const parts = Object.fromEntries(
+    const enParts = Object.fromEntries(
       new Intl.DateTimeFormat('en-US', {
         weekday: 'long',
         month: 'long',
         day: 'numeric',
+        year: 'numeric',
+        timeZone: zone.iana,
+      })
+        .formatToParts(now)
+        .map((x) => [x.type, x.value])
+    );
+    const shortParts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: '2-digit',
+        timeZone: zone.iana,
+      })
+        .formatToParts(now)
+        .map((x) => [x.type, x.value])
+    );
+    const numParts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        month: '2-digit',
+        day: '2-digit',
+        year: 'numeric',
+        timeZone: zone.iana,
+      })
+        .formatToParts(now)
+        .map((x) => [x.type, x.value])
+    );
+    const cnParts = Object.fromEntries(
+      new Intl.DateTimeFormat('zh-CN', {
+        weekday: 'short',
         timeZone: zone.iana,
       })
         .formatToParts(now)
         .map((x) => [x.type, x.value])
     );
     return {
-      weekdayName: parts.weekday || 'Saturday',
-      dayNum: parts.day || String(now.getDate()),
-      monthName: parts.month || 'November',
+      weekdayName: enParts.weekday || 'Saturday',
+      weekdayShort: (shortParts.weekday || 'SAT').toUpperCase(),
+      dayNum: numParts.day || enParts.day || String(now.getDate()).padStart(2, '0'),
+      monthName: enParts.month || 'November',
+      monthShort: (shortParts.month || 'NOV').toUpperCase(),
+      monthNum: numParts.month || String(now.getMonth() + 1).padStart(2, '0'),
+      yearNum: numParts.year || String(now.getFullYear()),
+      weekdayCn: cnParts.weekday || '周六',
     };
   } catch {
     const wks = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const wkShort = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const wkCn = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     const mos = [
       'January', 'February', 'March', 'April', 'May', 'June',
       'July', 'August', 'September', 'October', 'November', 'December',
     ];
+    const moShort = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
     return {
       weekdayName: wks[now.getDay()],
-      dayNum: String(now.getDate()),
+      weekdayShort: wkShort[now.getDay()],
+      dayNum: String(now.getDate()).padStart(2, '0'),
       monthName: mos[now.getMonth()],
+      monthShort: moShort[now.getMonth()],
+      monthNum: String(now.getMonth() + 1).padStart(2, '0'),
+      yearNum: String(now.getFullYear()),
+      weekdayCn: wkCn[now.getDay()],
     };
   }
 }
@@ -886,11 +941,40 @@ const MotionNode: React.FC<{ el: MotionElement; playMotion: boolean }> = ({ el, 
   );
 };
 
-const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> = ({
+const emptyHardware: HardwareSample = { cpuLoad: null, cpuTemp: null, gpuLoad: null, gpuTemp: null, memoryLoad: null };
+let hardwareRequest: Promise<HardwareSample> | undefined;
+function getHardwareSample() {
+  return hardwareRequest ??= readHardwareTelemetry()
+    .then(sample => sample ?? emptyHardware)
+    .catch(() => emptyHardware)
+    .finally(() => { hardwareRequest = undefined; });
+}
+function useHardwareSample(enabled: boolean, seconds: number) {
+  const [sample, setSample] = useState(emptyHardware);
+  useEffect(() => {
+    if (!enabled || !desktopMode) return;
+    let active = true;
+    let timer: number | undefined;
+    async function update() {
+      const next = await getHardwareSample();
+      if (!active) return;
+      setSample(next);
+      timer = window.setTimeout(update, Math.max(1, seconds) * 1000);
+    }
+    void update();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [enabled, seconds]);
+  return sample;
+}
+const hardwareValue = (value: number | null, unit: string) => value === null ? '—' : Math.round(value) + unit;
+
+const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date; paused?: boolean }> = ({
   el,
   tickPhase,
   now,
+  paused = false,
 }) => {
+  const hardware = useHardwareSample(!paused && (el.widgetType === 'telemetry-bar' || el.widgetType === 'sysmon'), el.refreshSeconds ?? 2);
   const accent = el.accentColor || '#2563EB';
   const bgAlpha = Math.min(0.94, Math.max(0.25, (el.bgOpacity ?? 78) / 100));
   const boxStyle: React.CSSProperties = {
@@ -1217,12 +1301,7 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
   }
 
   if (el.widgetType === 'telemetry-bar') {
-    const step = Math.max(1, el.refreshSeconds ?? 2);
-    const phase = Math.floor(tickPhase / step);
-    const cpuLoad = 28 + ((phase * 7) % 19);
-    const gpuLoad = 41 + ((phase * 11) % 23);
-    const cpuTemp = 48 + (phase % 5);
-    const memPct = 62;
+    const {cpuLoad, gpuLoad, cpuTemp, gpuTemp, memoryLoad} = hardware;
     return (
       <div
         style={{
@@ -1247,17 +1326,17 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
             />
             <span className="truncate">{el.label || '性能监控'}</span>
           </span>
-          {el.showTemp !== false && <span className="shrink-0 font-mono-tabular text-white/75">{cpuTemp}°C</span>}
+          {el.showTemp !== false && <span className="shrink-0 font-mono-tabular text-white/75">CPU {hardwareValue(cpuTemp, '°C')} · GPU {hardwareValue(gpuTemp, '°C')}</span>}
         </div>
         <div className="flex items-center" style={{ fontSize: 'min(8.8cqmin, 4.2cqw)', gap: 'min(5cqmin, 2.4cqw)' }}>
           <span className="shrink-0 font-mono-tabular text-white/70" style={{ width: 'min(20cqmin, 9cqw)' }}>
             CPU
           </span>
           <div className="flex-1 overflow-hidden rounded-full bg-white/15" style={{ height: 'min(5.2cqmin, 2.2cqw)' }}>
-            <div className="h-full rounded-full transition-all duration-300" style={{ width: `${cpuLoad}%`, backgroundColor: accent }} />
+            <div className="h-full rounded-full transition-all duration-300" style={{ width: `${cpuLoad ?? 0}%`, backgroundColor: accent }} />
           </div>
           <span className="shrink-0 text-right font-mono-tabular font-semibold" style={{ width: 'min(23cqmin, 10cqw)' }}>
-            {cpuLoad}%
+            {hardwareValue(cpuLoad, '%')}
           </span>
         </div>
         <div className="flex items-center" style={{ fontSize: 'min(8.8cqmin, 4.2cqw)', gap: 'min(5cqmin, 2.4cqw)' }}>
@@ -1265,10 +1344,10 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
             GPU
           </span>
           <div className="flex-1 overflow-hidden rounded-full bg-white/15" style={{ height: 'min(5.2cqmin, 2.2cqw)' }}>
-            <div className="h-full rounded-full transition-all duration-300" style={{ width: `${gpuLoad}%`, backgroundColor: accent }} />
+            <div className="h-full rounded-full transition-all duration-300" style={{ width: `${gpuLoad ?? 0}%`, backgroundColor: accent }} />
           </div>
           <span className="shrink-0 text-right font-mono-tabular font-semibold" style={{ width: 'min(23cqmin, 10cqw)' }}>
-            {gpuLoad}%
+            {hardwareValue(gpuLoad, '%')}
           </span>
         </div>
         {el.showMemory !== false && (
@@ -1277,7 +1356,7 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
             style={{ fontSize: 'min(8cqmin, 3.8cqw)', paddingTop: 'min(1.2cqmin, 0.5cqw)' }}
           >
             <span>内存占用</span>
-            <span>{memPct}% · 19.8/32G</span>
+            <span>{hardwareValue(memoryLoad, '%')}</span>
           </div>
         )}
       </div>
@@ -1445,9 +1524,7 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
   }
 
   // sysmon default
-  const cpu = 28 + ((tickPhase * 7) % 19);
-  const gpu = 42 + ((tickPhase * 11) % 24);
-  const ram = 62;
+  const {cpuLoad, gpuLoad, memoryLoad} = hardware;
   return (
     <div
       style={{
@@ -1472,9 +1549,9 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
         <span className="font-mono-tabular text-white/75">49°C</span>
       </div>
       {[
-        { k: 'CPU', v: cpu },
-        { k: 'GPU', v: gpu },
-        { k: 'RAM', v: ram },
+        { k: 'CPU', v: cpuLoad },
+        { k: 'GPU', v: gpuLoad },
+        { k: 'RAM', v: memoryLoad },
       ].map((row) => (
         <div
           key={row.k}
@@ -1485,10 +1562,10 @@ const WidgetNode: React.FC<{ el: WidgetElement; tickPhase: number; now: Date }> 
             {row.k}
           </span>
           <div className="flex-1 overflow-hidden rounded-full bg-white/15" style={{ height: 'min(5.2cqmin, 2.2cqw)' }}>
-            <div className="h-full rounded-full transition-all" style={{ width: `${row.v}%`, backgroundColor: accent }} />
+            <div className="h-full rounded-full transition-all" style={{ width: `${row.v ?? 0}%`, backgroundColor: accent }} />
           </div>
           <span className="shrink-0 text-right font-mono-tabular font-semibold" style={{ width: 'min(23cqmin, 10.5cqw)' }}>
-            {row.v}%
+            {hardwareValue(row.v, '%')}
           </span>
         </div>
       ))}
@@ -1598,6 +1675,13 @@ const PluginNode: React.FC<{ el: PluginElement; tickPhase: number; paused?: bool
         />
       </div>
     );
+  }
+
+  if (el.capabilityKey === 'system-monitor') {
+    return <WidgetNode el={{ ...el, kind: 'widget', widgetType: 'telemetry-bar', widgetVersion: el.pluginVersion,
+      dataSource: 'hardware', label: el.pluginName,
+      refreshSeconds: typeof el.config.refreshSeconds === 'number' ? el.config.refreshSeconds : 2 }}
+      tickPhase={0} now={new Date()} paused={paused} />;
   }
 
   if (el.capabilityKey === 'quick-notes') {
@@ -1942,6 +2026,7 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
   paused = false,
   lazyImages = false,
 }) => {
+  useCustomFonts();
   const [now, setNow] = useState(() => new Date());
   const [tickPhase, setTickPhase] = useState(1);
 
@@ -2076,7 +2161,7 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
         const [fx, fy] = resolveAnchorPercentages(el.a);
         const hz = el.a[1] === 'l' ? 'l' : el.a[1] === 'r' ? 'r' : 'c';
         const locked = Boolean(locks[el.id]);
-        const fontCss = el.font && FONT_CSS_MAP[el.font] ? FONT_CSS_MAP[el.font] : undefined;
+        const fontCss = resolveEditorFontCss(el.font);
         const posStyle: React.CSSProperties = {
           position: 'absolute',
           left: `calc(${fx}cqw + ${el.x}cqw)`,
@@ -2126,7 +2211,9 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
               {el.style === 'analog' ? (
                 <AnalogClockSvg el={el} live={liveTick} now={now} />
               ) : el.part === 'hour' || el.part === 'minute' || el.part === 'second' ? (
-                <span className="font-mono-tabular">{formatClockElementText(el, h, m, s)}</span>
+                <span className="font-mono-tabular" style={fontCss ? { fontFamily: 'inherit' } : undefined}>
+                  {formatClockElementText(el, h, m, s)}
+                </span>
               ) : el.style === 'flip' ? (
                 <FlipClock
                   hours={hh}
@@ -2188,8 +2275,70 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
                     />
                   );
                 })()
+              ) : el.style === 'split-slate' ? (
+                (() => {
+                  const cal = getZonedCalendarParts(el.tz, liveTick, now);
+                  return (
+                    <SplitSlateClock
+                      hours={hh}
+                      minutes={mm}
+                      seconds={ss}
+                      showSeconds={el.sec && el.part !== 'hm'}
+                      period={el.h24 ? undefined : ap}
+                      weekdayShort={cal.weekdayShort}
+                      weekdayName={cal.weekdayName}
+                      monthShort={cal.monthShort}
+                      dayNum={cal.dayNum}
+                      yearNum={cal.yearNum}
+                      monthNum={cal.monthNum}
+                      weekdayCn={cal.weekdayCn}
+                    />
+                  );
+                })()
+              ) : el.style === 'crimson-poster' ? (
+                (() => {
+                  const cal = getZonedCalendarParts(el.tz, liveTick, now);
+                  return (
+                    <CrimsonPosterClock
+                      hours={hh}
+                      minutes={mm}
+                      seconds={ss}
+                      showSeconds={el.sec && el.part !== 'hm'}
+                      period={el.h24 ? undefined : ap}
+                      weekdayShort={cal.weekdayShort}
+                      weekdayName={cal.weekdayName}
+                      monthShort={cal.monthShort}
+                      dayNum={cal.dayNum}
+                      yearNum={cal.yearNum}
+                      monthNum={cal.monthNum}
+                      weekdayCn={cal.weekdayCn}
+                    />
+                  );
+                })()
+              ) : el.style === 'redline-cn' ? (
+                (() => {
+                  const cal = getZonedCalendarParts(el.tz, liveTick, now);
+                  return (
+                    <RedlineCnClock
+                      hours={hh}
+                      minutes={mm}
+                      seconds={ss}
+                      showSeconds={el.sec && el.part !== 'hm'}
+                      period={el.h24 ? undefined : ap}
+                      weekdayShort={cal.weekdayShort}
+                      weekdayName={cal.weekdayName}
+                      monthShort={cal.monthShort}
+                      dayNum={cal.dayNum}
+                      yearNum={cal.yearNum}
+                      monthNum={cal.monthNum}
+                      weekdayCn={cal.weekdayCn}
+                    />
+                  );
+                })()
               ) : el.format ? (
-                <span className="font-mono-tabular">{formatClockElementText(el, h, m, s)}</span>
+                <span className="font-mono-tabular" style={fontCss ? { fontFamily: 'inherit' } : undefined}>
+                  {formatClockElementText(el, h, m, s)}
+                </span>
               ) : (
                 <div className={`flex items-baseline gap-[0.15em] ${portrait ? 'flex-col items-center leading-none' : ''}`}>
                   <span>
@@ -2532,7 +2681,7 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
               {...handlers}
             >
               <div className={interactive ? 'pointer-events-none h-full w-full' : 'h-full w-full'}>
-                <WidgetNode el={el} tickPhase={tickPhase} now={now} />
+                <WidgetNode el={el} tickPhase={tickPhase} now={now} paused={paused} />
               </div>
             </div>
           );

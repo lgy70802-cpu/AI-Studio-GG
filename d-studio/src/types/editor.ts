@@ -14,7 +14,10 @@ export type ClockStyleKind =
   | 'segment'
   | 'flip-dark'
   | 'flip-light'
-  | 'split-card';
+  | 'split-card'
+  | 'split-slate'
+  | 'crimson-poster'
+  | 'redline-cn';
 export type ClockPartKind = 'hms' | 'hm' | 'hour' | 'minute' | 'second';
 export type ClockDialKind = 'tick' | 'dot' | 'num' | 'roman' | 'bare';
 export type ClockHandsKind = 'line' | 'round' | 'taper';

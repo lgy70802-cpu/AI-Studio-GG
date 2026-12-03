@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatDateTime, getAuthToken } from '../api/client';
 
-type User = { id: string; email: string; displayName: string; status: 'active' | 'disabled' };
+type User = { id: string; email: string; displayName: string; status: 'active' | 'disabled'; usageExpiresAt: number | null };
 type Download = { resourceId: string; name: string; version: string; status: string; createdAt: number };
 
 async function request<T>(path = '', init?: RequestInit): Promise<T> {
@@ -16,6 +16,7 @@ async function request<T>(path = '', init?: RequestInit): Promise<T> {
 export function PixBuddyUsers({ canEdit }: { canEdit: boolean }) {
   const [users, setUsers] = useState<User[]>([]);
   const [selected, setSelected] = useState<User | null>(null);
+  const [usage, setUsage] = useState<{source: string; claimedAt: number; grantedUntil: number}[]>([]);
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,8 +62,13 @@ export function PixBuddyUsers({ canEdit }: { canEdit: boolean }) {
       <ul className="divide-y">
         {users.map(user => <li key={user.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
           <span>{user.displayName} · {user.email} · {user.status === 'active' ? '启用' : '停用'}</span>
+          <span>{user.usageExpiresAt ? (user.usageExpiresAt > Date.now() ? '使用期有效 · ' : '已到期 · ') + formatDateTime(user.usageExpiresAt) : '待领取试用'}</span>
           <button disabled={busy} className="text-indigo-700" onClick={() => void run(async () => {
-            const result = await request<{ downloads: Download[] }>('/' + user.id + '/downloads');
+            const [result, history] = await Promise.all([
+              request<{ downloads: Download[] }>('/' + user.id + '/downloads'),
+              request<{ rows: typeof usage }>('/' + user.id + '/usage'),
+            ]);
+            setUsage(history.rows);
             setSelected(user);
             setDownloads(result.downloads);
           })}>下载记录</button>
@@ -73,7 +79,11 @@ export function PixBuddyUsers({ canEdit }: { canEdit: boolean }) {
         </li>)}
       </ul>
       {selected && <div className="space-y-1 text-sm">
-        <h3 className="font-semibold">{selected.displayName}的下载记录</h3>
+        <h3 className="font-semibold">{selected.displayName}的兑换记录</h3>
+        {usage.length ? <ul>{usage.map(row => <li key={row.claimedAt + row.grantedUntil}>
+          {row.source} · {formatDateTime(row.claimedAt)} · 延长至 {formatDateTime(row.grantedUntil)}
+        </li>)}</ul> : <p>暂无兑换记录</p>}
+        <h3 className="font-semibold">下载记录</h3>
         {downloads.length === 0 ? <p>暂无记录</p> : <ul>{downloads.map((row, index) =>
           <li key={row.resourceId + index}>{row.name} {row.version} · {row.status} · {formatDateTime(row.createdAt)}</li>)}</ul>}
       </div>}

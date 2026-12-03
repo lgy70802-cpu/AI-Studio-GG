@@ -1,3 +1,4 @@
+import { PixBuddyRedemptions } from './PixBuddyRedemptions';
 import { PixBuddyUsers } from './PixBuddyUsers';
 import { Database, Shield, Trash2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -62,6 +63,7 @@ export const UsersAnalyticsSystemView: React.FC<Props> = ({ tab, currentUser }) 
     return (
       <div className="space-y-6">
         {(currentUser.role === 'super_admin' || currentUser.role === 'operator') && <PixBuddyUsers canEdit={currentUser.role === 'super_admin'} />}
+        {currentUser.role === 'super_admin' && <PixBuddyRedemptions />}
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">用户权限与下载权益审计</h1>
           <p className="text-sm text-slate-500 mt-0.5">查看 PixBuddy 用户与客户端下载记录</p>

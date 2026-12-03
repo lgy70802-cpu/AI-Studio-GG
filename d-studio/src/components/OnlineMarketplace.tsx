@@ -1,9 +1,10 @@
-import { Film, Image, LayoutTemplate, RefreshCw } from 'lucide-react';
+import { Film, Image, LayoutTemplate, RefreshCw, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ThemeItem } from '../data/themes';
 import { downloadOnlineWallpaper, listOnlineWallpapers, loadOnlineArtwork, downloadOnlineTemplate, listOnlineTemplates } from '../services/desktopBridge';
 import { projectFromResource } from '../services/resourceProject';
 import { CLIENT_ENGINE_VERSION, type EditorThemeProject } from '../types/editor';
+import { PixBuddyAccount, usePixBuddyUsageActive } from './PixBuddyAccount';
 
 const categories = ['全部', '壁纸', '视频', '主题'] as const;
 type Category = typeof categories[number];
@@ -45,10 +46,11 @@ function isNewerVersion(candidate: string, installed: string) {
 }
 
 
-export function OnlineMarketplace({ themes, search, fallback, onImport, onOpen }: {
-  themes: ThemeItem[]; search: string; fallback: ReactNode;
+export function OnlineMarketplace({ themes, search, signedIn, restoring, onImport, onOpen }: {
+  themes: ThemeItem[]; search: string; signedIn: boolean; restoring: boolean;
   onImport: (items: ThemeItem[]) => void; onOpen: (project: EditorThemeProject) => void;
 }) {
+  const activeUsage = usePixBuddyUsageActive();
   const [media, setMedia] = useState<Awaited<ReturnType<typeof listOnlineWallpapers>>>();
   const [templates, setTemplates] = useState<Awaited<ReturnType<typeof listOnlineTemplates>>>();
   const [category, setCategory] = useState<Category>('全部');
@@ -57,6 +59,12 @@ export function OnlineMarketplace({ themes, search, fallback, onImport, onOpen }
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [revision, setRevision] = useState(0);
+  const [pending, setPending] = useState<Item | null>(null);
+  const loginDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (pending && loginDialog.current && !loginDialog.current.open) loginDialog.current.showModal();
+  }, [pending]);
 
   useEffect(() => {
     let active = true;
@@ -119,7 +127,32 @@ export function OnlineMarketplace({ themes, search, fallback, onImport, onOpen }
   }
 
 
-  if (media === null && templates === null) return fallback;
+  function requestItem(item: Item) {
+    if (!signedIn || !activeUsage) {
+      setPending(item);
+      return;
+    }
+    void (item.type === '主题' ? open(item.id) : download(item.id));
+  }
+
+  function completeLogin() {
+    if (!loginDialog.current?.open) return;
+    const item = pending;
+    loginDialog.current.close();
+    setPending(null);
+    if (item) void (item.type === '主题' ? open(item.id) : download(item.id));
+  }
+
+  useEffect(() => {
+    if (pending && activeUsage) completeLogin();
+  }, [pending, activeUsage]);
+
+  if (media === null && templates === null) return (
+    <section className="space-y-3 rounded-2xl bg-white p-6">
+      <h2 className="font-bold">在线资源</h2>
+      <p className="text-sm">当前版本尚未配置在线资源服务。</p>
+    </section>
+  );
   const items: Item[] = [
     ...(media ?? []).map(item => ({ ...item, version: item.resourceVersion })),
     ...(templates ?? []).map(item => ({ ...item, type: '主题' as const })),
@@ -171,13 +204,28 @@ export function OnlineMarketplace({ themes, search, fallback, onImport, onOpen }
                 <h3 className="truncate text-sm font-semibold text-[#1A172B]" title={item.name}>{item.name}</h3>
                 <p className="mt-1 text-xs text-[#665D79]">{item.type}{version ? ' · ' + version : ''}{updated ? ' · 有新版本' : ''}</p>
               </div>
-              <button type="button" disabled={busy || downloaded || loading}
+              <button type="button" disabled={busy || downloaded || loading || restoring}
                 className={buttonClass + ' bg-[#F0EBFF] text-[#4E34CF]'}
-                onClick={() => void (isTemplate ? open(item.id) : download(item.id))}>{action}</button>
+                onClick={() => requestItem(item)}>{action}</button>
             </div>
           </li>;
         })}
       </ul>
+      {pending && <dialog ref={loginDialog} aria-labelledby="online-login-title"
+        onClose={() => setPending(null)}
+        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[24px] bg-white p-0 shadow-xl backdrop:bg-[#140B36]/45">
+        <div className="flex items-start justify-between gap-3 px-6 pt-5">
+          <div>
+            <h2 id="online-login-title" className="font-bold text-[#1A172B]">{signedIn ? '兑换后下载' : '登录后下载'}</h2>
+            <p className="mt-1 break-words text-sm text-[#6B6880]">{pending.name}</p>
+          </div>
+          <button type="button" aria-label="关闭登录框" onClick={() => loginDialog.current?.close()}
+            className="shrink-0 rounded-full p-2 text-[#6B6880] hover:bg-[#F3F0FF]">
+            <X size={17} aria-hidden="true" />
+          </button>
+        </div>
+        <PixBuddyAccount />
+      </dialog>}
     </section>
   );
 }

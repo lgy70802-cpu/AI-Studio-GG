@@ -6,7 +6,10 @@ import { createServer as createViteServer } from 'vite';
 import { db, initDatabase, runTransaction } from './server/db/database.js';
 import { adminRouter } from './server/routes/admin.js';
 import { authRouter } from './server/routes/auth.js';
-import { pixbuddyAccountRouter, pixbuddyAdminUsersRouter } from './server/routes/pixbuddyAccounts.js';
+import { identifyPixBuddyUser, pixbuddyAccountRouter, pixbuddyAdminUsersRouter } from './server/routes/pixbuddyAccounts.js';
+import { migratePixBuddyAuth } from './server/services/pixbuddyAuth.js';
+import { migratePixBuddyEntitlements, usageUntil } from './server/services/pixbuddyEntitlements.js';
+import { pixbuddyRedemptionsRouter } from './server/routes/pixbuddyRedemptions.js';
 import { clientRouter } from './server/routes/client.js';
 import { getStorageFileAbsolutePath } from './server/services/storage.js';
 
@@ -17,6 +20,8 @@ import { projects } from './server/routes/projects.js';
 
 initDatabase();
 runTransaction(() => migrateProjects(db));
+runTransaction(migratePixBuddyAuth);
+runTransaction(migratePixBuddyEntitlements);
 
 const app = express();
 app.set('trust proxy', 1);
@@ -36,12 +41,22 @@ app.get('/api/storage/*', (req, res) => {
     const key = String((req.params as Record<string, string>)[0] || '');
     const published = db.prepare(`
       SELECT 1 FROM resource_files f JOIN resources r ON r.published_version_id=f.version_id
-      WHERE r.status='published' AND (f.storage_key=? OR f.thumb_key=?)
+      WHERE r.status='published' AND r.entitlement='free' AND (f.storage_key=? OR f.thumb_key=?)
       UNION ALL SELECT 1 FROM pixbuddy_cos_covers c JOIN resources r ON r.published_version_id=c.version_id
-      WHERE r.status='published' AND c.storage_key=? LIMIT 1
+      WHERE r.status='published' AND r.entitlement='free' AND c.storage_key=? LIMIT 1
     `).get(key,key,key);
-    if (!published && !verifySessionToken((req.headers.authorization || '').replace(/^Bearer /,''))) {
-      res.status(403).json({error:'素材未公开。'});
+    const admin = verifySessionToken((req.headers.authorization || '').replace(/^Bearer /,''));
+    const user = identifyPixBuddyUser(req);
+    if (!admin && !user) {
+      res.status(401).json({error:'请先登录 PixBuddy。'});
+      return;
+    }
+    if (!admin && user && usageUntil(user.id) <= Date.now()) {
+      res.status(403).json({error:'使用期限已到期，请兑换后下载。'});
+      return;
+    }
+    if (!admin && !published) {
+      res.status(403).json({error:'素材未发布。'});
       return;
     }
     const filePath = getStorageFileAbsolutePath(key);
@@ -54,7 +69,7 @@ app.get('/api/storage/*', (req, res) => {
       res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline';");
     }
-    res.setHeader('Cache-Control', published ? 'public, max-age=31536000, immutable' : 'private, no-store');
+    res.setHeader('Cache-Control', 'private, no-store');
     res.sendFile(filePath);
   } catch {
     res.status(403).json({ error: '禁止访问该存储路径。' });
@@ -89,6 +104,7 @@ app.get('/api/docs', (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/admin/pixbuddy-redemptions', pixbuddyRedemptionsRouter);
 app.use('/api/admin/pixbuddy-users', pixbuddyAdminUsersRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/client/v1/account', pixbuddyAccountRouter);

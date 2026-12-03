@@ -34,9 +34,9 @@ public sealed partial class StudioWindow
     static bool CanOutputLayer(JsonObject layer) => layer["kind"]?.GetValue<string>() switch
     {
         "widget" => layer["widgetType"]?.GetValue<string>() is
-            "clock-widget" or "date-card" or "sticky-note" or "progress" or "ring-progress",
+            "clock-widget" or "date-card" or "sticky-note" or "progress" or "ring-progress" or "sysmon" or "telemetry-bar",
         "plugin" => layer["capabilityKey"]?.GetValue<string>() is
-            "quick-notes" or "todo-list" or "nixie-clock" or "flip-clock" or
+            "quick-notes" or "todo-list" or "system-monitor" or "nixie-clock" or "flip-clock" or
             "desktop-aquarium" or "campfire" or "zen-bonsai" or "cyber-pet",
         _ => true,
     };
@@ -143,7 +143,7 @@ public sealed partial class StudioWindow
             (geometry.Rotation + (device.Flipped ? 180 : 0)) % 360);
         try
         {
-            await renderer.Initialize(webEnvironment ?? throw new InvalidOperationException("渲染环境尚未启动。"), library.MediaRoot, theme, device.Portrait, layoutIndex, shutdown.Token);
+            await renderer.Initialize(webEnvironment ?? throw new InvalidOperationException("渲染环境尚未启动。"), library.MediaRoot, theme, device.Portrait, layoutIndex, shutdown.Token, hardwareTelemetry);
             return (renderer, await renderer.CaptureJpeg(device.Model));
         }
         catch { renderer.Dispose(); throw; }
@@ -202,7 +202,9 @@ public sealed partial class StudioWindow
                         renderFps = session.ActualFps, usbFps = writesPerSecond,
                         captureMs = session.Captures > 0 ? session.CaptureMilliseconds / session.Captures : 0,
                         distinctUsbFps = session.UsbFps,
-                        usbWriteMs = session.Output.LastWriteMilliseconds });
+                        usbWriteMs = session.Output.LastWriteMilliseconds,
+                        targetUsbFps = session.Output.LiveFramesPerSecond, maxFreshFrameGapMs = session.Output.TakeMaximumLiveFrameGapMs(),
+                        connections = session.Output.Connections });
                 session.Started = System.Diagnostics.Stopwatch.GetTimestamp();
                 session.LastUsbFrames = usbFrames;
                 session.LastDistinctUsbFrames = distinctUsbFrames;

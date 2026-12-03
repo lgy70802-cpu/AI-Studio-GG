@@ -24,7 +24,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run build
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in @('m1-test.ts','run-cos-isolated.mjs','acceptance-test.ts')) {
+          foreach ($suite in @('m1-test.ts','run-cos-isolated.mjs','acceptance-test.ts','pixbuddy-auth-test.mjs')) {
             node --import tsx "scripts/$suite"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

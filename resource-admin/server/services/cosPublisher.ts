@@ -10,7 +10,8 @@ const origin = 'https://' + bucket + '.cos.' + region + '.myqcloud.com/';
 const prefix = 'pixbuddy-admin-';
 export const cosTarget = () => process.env.PIXBUDDY_COS_MODE === 'production' ? 'catalog.json' : 'admin-preview/catalog.json';
 const stateKey = () => 'pixbuddy_cos_' + cosTarget();
-export const cosEnabled = () => ['test', 'production'].includes(process.env.PIXBUDDY_COS_MODE ?? '');
+export const cosEnabled = () => !process.env.PIXBUDDY_VERIFICATION_SECRET?.trim() &&
+  ['test', 'production'].includes(process.env.PIXBUDDY_COS_MODE ?? '');
 
 type Item = { id: string; url: string; thumbnailUrl?: string; [key: string]: unknown };
 type Catalog = { version: 1; items: Item[]; [key: string]: unknown };

@@ -13,7 +13,6 @@ import {
   ArrowUp,
   ArrowUpToLine,
   BookmarkPlus,
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -40,6 +39,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { resolveEditorFontDisplay, useCustomFonts } from '../../services/customFontStore';
+import { FontPickerPanel } from './FontPickerPanel';
 import {
   BUILTIN_BG_STYLES,
   EDITOR_FONTS,
@@ -312,41 +313,37 @@ const VisualFontSelect: React.FC<VisualFontSelectProps> = ({
   ariaLabel = '选择字体',
 }) => {
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const current = EDITOR_FONTS.find((f) => f.id === value) ?? EDITOR_FONTS[0];
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  useCustomFonts();
 
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('mousedown', handleOutside);
-    window.addEventListener('keydown', handleEsc);
-    return () => {
-      window.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('keydown', handleEsc);
-    };
-  }, [open]);
+  const builtinMatch = EDITOR_FONTS.find((f) => f.id === value);
+  const customMatch = !builtinMatch ? resolveEditorFontDisplay(value) : null;
+  const missingCustom = !customMatch && value.startsWith('custom:');
+  const current = builtinMatch ?? customMatch ?? (missingCustom
+    ? { label: '本机缺少此字体', license: '请重新导入字体或选择替代字体', css: undefined }
+    : EDITOR_FONTS[0]);
+  const sourceTag = customMatch || missingCustom ? '自定义' : '软件内置';
 
   return (
-    <div ref={wrapRef} className="relative mt-1">
+    <div className="relative mt-1">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#E6E4F2] bg-[#F8F7FC] px-2.5 py-1.5 text-left transition-colors hover:border-[#C5BDF5] hover:bg-white"
       >
         <div className="min-w-0 flex-1">
-          <div
-            className="truncate text-[12px] font-semibold text-[#1A172B]"
-            style={{ fontFamily: current.css || undefined }}
-          >
-            {current.label}
+          <div className="flex items-center gap-1.5">
+            <span
+              className="truncate text-[12px] font-semibold text-[#1A172B]"
+              style={{ fontFamily: current.css || undefined }}
+            >
+              {current.label}
+            </span>
+            <span className="shrink-0 rounded bg-[#EFEBFD] px-1.5 py-0.2 text-[9.5px] font-semibold text-[#5E45F8]">
+              {sourceTag}
+            </span>
           </div>
           <div className="truncate text-[10px] text-[#7D7893]">{current.license}</div>
         </div>
@@ -364,45 +361,12 @@ const VisualFontSelect: React.FC<VisualFontSelectProps> = ({
       </button>
 
       {open && (
-        <div className="studio-scroll absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-[#E6E4F2] bg-white p-1 shadow-[0_14px_36px_rgba(24,10,68,0.18)]">
-          {EDITOR_FONTS.map((f) => {
-            const active = f.id === value;
-            return (
-              <button
-                key={f.id || 'default'}
-                type="button"
-                onClick={() => {
-                  onChange(f.id);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
-                  active
-                    ? 'bg-[#EFEBFD] text-[#5E45F8]'
-                    : 'text-[#1A172B] hover:bg-[#F5F4FA]'
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div
-                    className="truncate text-[12.5px] font-semibold"
-                    style={{ fontFamily: f.css || undefined }}
-                  >
-                    {f.label}
-                  </div>
-                  <div className="truncate text-[9.5px] text-[#7D7893]">{f.license}</div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <span
-                    className="text-[12px] opacity-80"
-                    style={{ fontFamily: f.css || undefined }}
-                  >
-                    Aa 10:24
-                  </span>
-                  {active && <Check className="h-3.5 w-3.5 text-[#5E45F8]" />}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <FontPickerPanel
+          anchorEl={triggerRef.current}
+          value={value}
+          onSelect={(fontId) => onChange(fontId)}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );
@@ -1912,7 +1876,10 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                   clk.style === 'segment' ||
                   clk.style === 'flip-dark' ||
                   clk.style === 'flip-light' ||
-                  clk.style === 'split-card';
+                  clk.style === 'split-card' ||
+                  clk.style === 'split-slate' ||
+                  clk.style === 'crimson-poster' ||
+                  clk.style === 'redline-cn';
                 return (
                   <div className="space-y-2.5">
                     <div className="text-[11px] font-bold tracking-wider text-[#6B6880]">
@@ -1927,6 +1894,9 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                           { id: 'flip-dark', label: '翻页黑卡' },
                           { id: 'flip-light', label: '白卡胶囊' },
                           { id: 'split-card', label: '双色日历' },
+                          { id: 'split-slate', label: '晨雾竖线' },
+                          { id: 'crimson-poster', label: '绯红海报' },
+                          { id: 'redline-cn', label: '红线极细' },
                           { id: 'flip', label: '经典翻页' },
                           { id: 'minimal', label: '极简' },
                           { id: 'analog', label: '表盘' },
@@ -3473,7 +3443,7 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                     {!(single.kind === 'clock' && (single as ClockElement).style === 'analog') && (
                       <>
                         <div>
-                          <label className="text-[11px] text-[#56526B]">字体 (跨设备安全映射)</label>
+                          <label className="text-[11px] text-[#56526B]">字体</label>
                           <VisualFontSelect
                             value={single.font || ''}
                             onChange={(fontId) =>

@@ -131,11 +131,21 @@ export const YMD_FORMAT_OPTIONS: FormatOption[] = [
   { id: 'ymd-dt-12', label: '2001-03-07 12:00 AM' },
   { id: 'ymd-dt-24-hm', label: '2001-03-07 0:00' },
   { id: 'ymd-dt-24-hms', label: '2001-03-07 0:00:00' },
+  { id: 'ymd-dot', label: '2001.03.07' },
+  { id: 'ymd-dot-full-wk', label: '2001.03.07 SAT' },
+  { id: 'ymd-en-mdy-comma-up', label: 'MAR 7, 2001' },
+  { id: 'ymd-en-md-up', label: 'MAR 7' },
+  { id: 'ymd-en-md-dot-up', label: 'MAR.07' },
+  { id: 'ymd-slash-md', label: '03/07' },
+  { id: 'ymd-slash-md-spaced', label: '03 / 07' },
+  { id: 'ymd-dot-md', label: '03.07' },
+  { id: 'ymd-yr-slash-wk', label: '2001 / SAT' },
 ];
 
 export const YEAR_FORMAT_OPTIONS: FormatOption[] = [
   { id: 'yr-4', label: '2001 (4位数字)' },
   { id: 'yr-2', label: '01 (2位短年份)' },
+  { id: 'yr-century', label: '20 (前两位世纪)' },
   { id: 'yr-4-cn', label: '2001年 (带单位)' },
   { id: 'yr-cn', label: '二OO一 (中文数字)' },
   { id: 'yr-cn-unit', label: '二OO一年 (中文年份)' },
@@ -197,11 +207,15 @@ export const CLOCK_HMS_FORMAT_OPTIONS: FormatOption[] = [
   { id: 'hms-cn-ap-prefix', label: '下午4时22分30秒' },
   { id: 'hm-cn-num', label: '十六时二十二分' },
   { id: 'hm-cn-ap-num', label: '下午四时二十二分' },
+  { id: 'hm-24-space', label: '16 22 (空格分隔)' },
+  { id: 'hm-12-space', label: '4 22 PM (空格分隔)' },
 ];
 
 export const CLOCK_HM_FORMAT_OPTIONS: FormatOption[] = [
   { id: 'hm-24-colon', label: '16:22' },
   { id: 'hm-12-colon', label: '4:22 PM' },
+  { id: 'hm-24-space', label: '16 22 (空格分隔)' },
+  { id: 'hm-12-space', label: '4 22 PM (空格分隔)' },
   { id: 'hm-24-cn', label: '16时22分' },
   { id: 'hm-12-cn-ap', label: '4时22分 PM' },
   { id: 'hm-cn-ap-prefix', label: '下午4时22分' },
@@ -378,6 +392,8 @@ export function formatDateElementText(el: DateElement, live: boolean, now: Date)
       return String(year);
     case 'yr-2':
       return yy;
+    case 'yr-century':
+      return String(year).slice(0, 2);
     case 'yr-4-cn':
       return `${year}年`;
     case 'yr-cn':
@@ -508,6 +524,22 @@ export function formatDateElementText(el: DateElement, live: boolean, now: Date)
       return `${year}-${mm}-${dd} ${h}:${min2}:${sec2}`;
     case 'ymd-dot':
       return `${year}.${mm}.${dd}`;
+    case 'ymd-dot-full-wk':
+      return `${year}.${mm}.${dd} ${EN_WEEK_SHORT_UP[w]}`;
+    case 'ymd-en-mdy-comma-up':
+      return `${EN_MONTH_SHORT[month - 1].toUpperCase()} ${day}, ${year}`;
+    case 'ymd-en-md-up':
+      return `${EN_MONTH_SHORT[month - 1].toUpperCase()} ${day}`;
+    case 'ymd-en-md-dot-up':
+      return `${EN_MONTH_SHORT[month - 1].toUpperCase()}.${dd}`;
+    case 'ymd-slash-md':
+      return `${mm}/${dd}`;
+    case 'ymd-slash-md-spaced':
+      return `${mm} / ${dd}`;
+    case 'ymd-dot-md':
+      return `${mm}.${dd}`;
+    case 'ymd-yr-slash-wk':
+      return `${year} / ${EN_WEEK_SHORT_UP[w]}`;
     case 'full-en':
       return `${EN_WEEK_UPPER[w]} · ${EN_MONTH_LONG[month - 1].toUpperCase()} ${day}`;
     default:
@@ -600,6 +632,10 @@ export function formatClockElementText(
       return `${toChineseNumber(h)}时${toChineseNumber(m, true)}分`;
     case 'hm-cn-ap-num':
       return `${cnAp}${toChineseNumber(h12)}时${toChineseNumber(m, true)}分`;
+    case 'hm-24-space':
+      return `${hh24} ${mm}`;
+    case 'hm-12-space':
+      return `${h12} ${mm} ${ap}`;
     default:
       return null;
   }
@@ -615,10 +651,12 @@ export function inferClockFlagsFromFormat(formatId: string): { h24?: boolean; se
     case 'hms-cn-ap-prefix':
       return { h24: false, sec: true };
     case 'hm-24-colon':
+    case 'hm-24-space':
     case 'hm-24-cn':
     case 'hm-cn-num':
       return { h24: true, sec: false };
     case 'hm-12-colon':
+    case 'hm-12-space':
     case 'hm-12-cn-ap':
     case 'hm-cn-ap-prefix':
     case 'hm-cn-ap-num':

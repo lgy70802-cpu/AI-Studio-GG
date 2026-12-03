@@ -1,0 +1,23 @@
+[Unit]
+Description=PixBuddy staging authentication and media
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pixbuddy
+Group=pixbuddy
+WorkingDirectory=/opt/pixbuddy/resource-admin
+EnvironmentFile=/etc/pixbuddy/staging.env
+Environment=NODE_ENV=production
+Environment=D92_HOST=127.0.0.1
+Environment=PORT=3201
+Environment=D92_DB_PATH=/var/lib/pixbuddy-staging/staging.db
+Environment=D92_STORAGE_ROOT=/var/lib/pixbuddy-staging/storage
+ExecStart=/usr/bin/node --import tsx server.ts
+StateDirectory=pixbuddy-staging
+UMask=0077
+NoNewPrivileges=true
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

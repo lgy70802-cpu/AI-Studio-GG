@@ -1,7 +1,8 @@
 import { OnlineMarketplace } from './components/OnlineMarketplace';
-import { PixBuddyAccount } from './components/PixBuddyAccount';
+import { PlaybackArtwork } from './components/PlaybackArtwork';
+import { PixBuddyAccount, PixBuddyUsageDialog, showPixBuddyUsage, usePixBuddyUsageActive, usePixBuddyUser } from './components/PixBuddyAccount';
 import { loadBuiltinThemes } from './services/builtinResources';
-import { desktopMode, refreshCurrentMedia, scanDevices, outputImage, configureDevice, selectDesktopDevice, loadLibrary, saveLibrary, playlistCommand, readViewedPlaylists, applyMedia, devicePower, previewTheme as previewDesktopTheme, endThemePreview, enableSchedules, runSchedule, resetSchedule, ScheduleRuntime, OrientationUse } from './services/desktopBridge';
+import { desktopMode, playbackPreviewProject, refreshCurrentMedia, scanDevices, outputImage, configureDevice, selectDesktopDevice, loadLibrary, saveLibrary, playlistCommand, readViewedPlaylists, applyMedia, devicePower, previewTheme as previewDesktopTheme, endThemePreview, enableSchedules, runSchedule, resetSchedule, setDeviceVideoMode, ScheduleRuntime, OrientationUse } from './services/desktopBridge';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   ChevronLeft,
@@ -36,7 +37,6 @@ import { TopBar } from './components/TopBar';
 import { HomeDashboard } from './components/HomeDashboard';
 import { SecondaryViews } from './components/SecondaryViews';
 import { ContentPickerModal } from './components/ContentPickerModal';
-import { ThemeArtwork } from './components/ThemeArtwork';
 import { PomodoroRuntimeState } from './components/PluginWidgets';
 import { PortraitPosterCard } from './components/PortraitPosterCard';
 import { LandscapePosterCard } from './components/LandscapePosterCard';
@@ -45,6 +45,8 @@ import { ensureEditorProjectFromTheme, genEditorId } from './data/editorCatalog'
 import { COMPONENT_PLUGIN_IDS } from './data/pluginCatalog';
 
 export default function App() {
+  const pixBuddyUser = usePixBuddyUser();
+  const pixBuddyUsageActive = usePixBuddyUsageActive();
   const [activeNav, setActiveNav] = useState<NavSection>('home');
   const [themes, setThemes] = useState<ThemeItem[]>(INITIAL_THEMES);
   const [devices, setDevices] = useState<DeviceInfo[]>(desktopMode ? [] : INITIAL_DEVICES);
@@ -200,6 +202,22 @@ export default function App() {
     }
     return activeTheme;
   }, [tempPreview, currentScopeKey, activeTheme, activeDevice]);
+
+  const [playbackProject, setPlaybackProject] = useState<{ serial: string; revision: string; theme: ThemeItem }>();
+  const previewRevision = activeDevice.playbackProjectRevision;
+  useEffect(() => {
+    const serial = activeDevice.serial;
+    if (!desktopMode || !serial || !previewRevision) return;
+    let cancelled = false;
+    void playbackPreviewProject(serial, previewRevision).then(theme => {
+      if (!cancelled && theme) setPlaybackProject({ serial, revision: previewRevision, theme });
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeDevice.serial, previewRevision]);
+
+  const playbackPreviewSource = !desktopMode ? undefined : previewRevision
+    ? playbackProject?.serial === activeDevice.serial && playbackProject.revision === previewRevision ? playbackProject.theme : undefined
+    : activeTheme.id === activeDevice.themeId ? activeTheme : undefined;
 
   const scopedPlaylists = useMemo(
     () =>
@@ -1069,6 +1087,10 @@ export default function App() {
             await configureDevice(deviceId, { portrait: patch.orientation === undefined ? undefined : patch.orientation === 'portrait', flipped: patch.flipped });
           if (patch.brightness !== undefined || patch.sleepMinutes !== undefined)
             await devicePower(deviceId, { brightness: patch.brightness, sleepMinutes: patch.sleepMinutes });
+          if (patch.smoothVideo !== undefined) {
+            await setDeviceVideoMode(deviceId, patch.smoothVideo);
+            notify('视频档位已保存，下次应用视频时生效。');
+          }
           await refreshDesktop();
         })().catch(error => notify(error.message));
         return;
@@ -1866,6 +1888,7 @@ export default function App() {
                   .map(h => themesWithPlaylist.find(t => t.id === h.ThemeId && !t.deletedAt))
                   .filter((t): t is ThemeItem => Boolean(t)) : undefined}
                 activeTheme={effectiveActiveTheme}
+                previewSource={playbackPreviewSource}
                 activeDevice={activeDevice}
                 isPlaying={isPlaying}
                 overlayPlugins={enabledPlugins}
@@ -1883,17 +1906,28 @@ export default function App() {
                 onSelectNav={setActiveNav}
               />
             ) : (
-              desktopMode && activeNav === 'profile' ? <PixBuddyAccount /> : <SecondaryViews
+              desktopMode && activeNav === 'profile' ? <PixBuddyAccount /> :
+              desktopMode && activeNav === 'plugins' && !pixBuddyUsageActive ?
+                <section className="space-y-3 rounded-2xl bg-white p-6">
+                  <h2 className="font-bold">插件中心</h2>
+                  <p className="text-sm">使用期有效时可使用插件。</p>
+                  <button type="button" className="rounded-xl bg-[#5E45F8] px-4 py-2 text-sm text-white"
+                    onClick={showPixBuddyUsage}>{pixBuddyUser ? '兑换使用时间' : '登录或注册试用'}</button>
+                </section> : <SecondaryViews
                 searchQuery={searchQuery}
                 onClearSearch={() => setSearchQuery('')}
                 section={activeNav}
-                renderOnline={desktopMode ? fallback => <OnlineMarketplace themes={themes} search={searchQuery}
-                  fallback={fallback} onImport={handleImportLocalThemes} onOpen={project => {
+                renderOnline={() => desktopMode ? <OnlineMarketplace themes={themes} search={searchQuery}
+                  signedIn={Boolean(pixBuddyUser)} restoring={pixBuddyUser === undefined}
+                  onImport={handleImportLocalThemes} onOpen={project => {
                     editorReturnNav.current = 'online';
                     editorOutputTarget.current = null;
                     setEditorSession({ project, sessionId: crypto.randomUUID() });
                     setActiveNav('creator');
-                  }} /> : undefined}
+                  }} /> : <section className="space-y-3 rounded-2xl bg-white p-6">
+                    <h2 className="font-bold">在线资源</h2>
+                    <p className="text-sm">请在 PixBuddy 桌面客户端查看在线资源。</p>
+                  </section>}
                 themes={activeNav === 'playlist' || activeNav === 'schedule' ? themesWithPlaylist : filteredThemes}
                 activeTheme={effectiveActiveTheme}
                 devices={devices}
@@ -1983,8 +2017,11 @@ export default function App() {
                 }}
                 className="h-10 shrink-0 overflow-hidden rounded-lg bg-[#160F30] shadow-xs ring-1 ring-[#E5E2F4] transition-all duration-200"
               >
-                <ThemeArtwork
+                <PlaybackArtwork
                   theme={effectiveActiveTheme}
+                  source={playbackPreviewSource}
+                  device={activeDevice}
+                  playing={isPlaying}
                   className="h-full w-full"
                   showClock={false}
                   fillDesktopFrame
@@ -2098,6 +2135,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {desktopMode && <PixBuddyUsageDialog />}
 
       {/* Content Picker Modal */}
       <ContentPickerModal

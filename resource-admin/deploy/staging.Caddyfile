@@ -1,0 +1,10 @@
+{$PIXBUDDY_STAGING_DOMAIN} {
+	@desktop path /api/health /api/client/v1/* /api/storage/*
+	handle @desktop {
+		reverse_proxy 127.0.0.1:3201
+	}
+
+	handle {
+		respond 404
+	}
+}

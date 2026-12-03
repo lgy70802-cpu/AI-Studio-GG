@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ThemeArtwork } from './components/ThemeArtwork';
 import type { ThemeItem } from './data/themes';
+import { hydrateCustomFonts } from './services/customFontStore';
 
 function videoDecodeError(video: HTMLVideoElement) {
   const duration = Number.isFinite(video.duration) ? video.duration.toFixed(2) : '未知';
@@ -29,6 +30,7 @@ export function DeviceRenderer() {
     if (!state) return;
     let cancelled = false;
     void (async () => {
+      await hydrateCustomFonts();
       await document.fonts.ready;
       const images = [...document.images];
       await Promise.all(images.map(img => img.decode().catch(() => {})));
