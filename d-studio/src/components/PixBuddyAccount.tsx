@@ -203,7 +203,7 @@ export function PixBuddyAccount({ onAuthenticated, onRedeemed }: { onAuthenticat
             className={inputClass} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} /></label>}
           <label className="block text-sm">{mode === 'login' ? '密码' : '设置密码'}
             <input required disabled={busy} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password} minLength={mode === 'login' ? undefined : 10} maxLength={128}
+              value={password} minLength={mode === 'login' ? undefined : 6} maxLength={128}
               onChange={event => setPassword(event.target.value)} className={inputClass} />
           </label>
           {mode !== 'login' && <label className="block text-sm">确认密码<input required disabled={busy} type={showPassword ? 'text' : 'password'}

@@ -7,11 +7,24 @@ type Bridge = {
 };
 const bridge = (window as unknown as { chrome?: { webview?: Bridge } }).chrome?.webview;
 export const desktopMode = Boolean(bridge);
+
+export function subscribeToDesktopVisibility(onChange: (visible: boolean) => void) {
+  const listener = (event: Event) => onChange((event as CustomEvent<boolean>).detail);
+  window.addEventListener('studio-window-visibility', listener);
+  bridge?.postMessage({ command: 'window-visibility' });
+  return () => window.removeEventListener('studio-window-visibility', listener);
+}
+export const setHomePreviewDemand = (enabled: boolean) => bridge?.postMessage({ command: 'home-preview-demand', enabled });
+
 const session = crypto.randomUUID();
 let sequence = 0;
 const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
 bridge?.addEventListener('message', event => {
-  const { id, result, error, progress, updateProgress, accountExpired, usageRequired } = event.data;
+  const { id, result, error, progress, updateProgress, accountExpired, usageRequired, windowVisible } = event.data;
+  if (typeof windowVisible === 'boolean') {
+    window.dispatchEvent(new CustomEvent('studio-window-visibility', { detail: windowVisible }));
+    return;
+  }
   if (usageRequired) window.dispatchEvent(new Event('pixbuddy-usage-required'));
   if (accountExpired) {
     window.dispatchEvent(new Event('pixbuddy-account-expired'));
@@ -139,7 +152,8 @@ export const controlWindow = (action: 'minimize' | 'maximize' | 'close') => brid
 export interface UpdateManifest { Version: string; Notes: string; Url: string; Sha256: string; Bytes: number }
 export const updateStatus = () => request<{version: string; source: string}>('updates-status');
 export const checkUpdates = (source: string) => request<{current: string; available: UpdateManifest | null}>('updates-check', { source });
-export const installUpdate = () => request<{backup: string}>('updates-install', {
+export const installUpdate = (expectedVersion: string) => request<{backup: string}>('updates-install', {
+  expectedVersion,
   preferences: Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.startsWith('studio-') || key.startsWith('d92-'))),
 });
 export const cancelUpdate = () => request('updates-cancel');
@@ -170,6 +184,8 @@ export const listOnlineWallpapers = () => request<{ id: string; name: string; ty
 export const downloadOnlineWallpaper = (resourceId: string) =>
   request<{ resourceId: string; resourceVersion?: string | null; name: string; width: number; height: number; hash: string; imageUrl: string } | import('../data/themes').ThemeItem>('online-wallpaper-download', { resourceId, engineVersion: CLIENT_ENGINE_VERSION });
 
+export const listOnlinePlugins = () => request<{ id: string; name: string; version: string; thumbnailUrl?: string | null; hot: number; added: number }[] | null>('online-plugins');
+export const downloadOnlinePlugin = (resourceId: string) => request<{ Entry: CraftPluginEntry; AlreadyImported: boolean }>('online-plugin-download', { resourceId, engineVersion: CLIENT_ENGINE_VERSION });
 export const listOnlineTemplates = () => request<{ id: string; name: string; version: string; thumbnailUrl?: string | null; hot: number; added: number }[] | null>('online-templates');
 export const downloadOnlineTemplate = (resourceId: string, engineVersion: string) =>
   request<{ resourceId: string; version: string; manifest: import('../types/editor').EditorThemeProject }>(

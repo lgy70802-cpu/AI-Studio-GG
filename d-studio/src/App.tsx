@@ -1,8 +1,9 @@
 import { OnlineMarketplace } from './components/OnlineMarketplace';
-import { PlaybackArtwork } from './components/PlaybackArtwork';
-import { PixBuddyAccount, PixBuddyUsageDialog, showPixBuddyUsage, usePixBuddyUsageActive, usePixBuddyUser } from './components/PixBuddyAccount';
+import { PlaybackCover } from './components/PlaybackCover';
+import { PreviewVisibility } from './components/PreviewVisibility';
+import { PixBuddyAccount, PixBuddyUsageDialog, usePixBuddyUser } from './components/PixBuddyAccount';
 import { loadBuiltinThemes } from './services/builtinResources';
-import { desktopMode, playbackPreviewProject, refreshCurrentMedia, scanDevices, outputImage, configureDevice, selectDesktopDevice, loadLibrary, saveLibrary, playlistCommand, readViewedPlaylists, applyMedia, devicePower, previewTheme as previewDesktopTheme, endThemePreview, enableSchedules, runSchedule, resetSchedule, setDeviceVideoMode, ScheduleRuntime, OrientationUse } from './services/desktopBridge';
+import { desktopMode, subscribeToDesktopVisibility, setHomePreviewDemand, playbackPreviewProject, refreshCurrentMedia, scanDevices, outputImage, configureDevice, selectDesktopDevice, loadLibrary, saveLibrary, playlistCommand, readViewedPlaylists, applyMedia, devicePower, previewTheme as previewDesktopTheme, endThemePreview, enableSchedules, runSchedule, resetSchedule, setDeviceVideoMode, ScheduleRuntime, OrientationUse } from './services/desktopBridge';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   ChevronLeft,
@@ -11,6 +12,7 @@ import {
   Play,
   Image as ImageIcon,
   MoreHorizontal,
+  Plus,
   X,
   CheckCircle2,
   RotateCcw,
@@ -41,13 +43,28 @@ import { PomodoroRuntimeState } from './components/PluginWidgets';
 import { PortraitPosterCard } from './components/PortraitPosterCard';
 import { LandscapePosterCard } from './components/LandscapePosterCard';
 import { EditorThemeProject } from './types/editor';
-import { ensureEditorProjectFromTheme, genEditorId } from './data/editorCatalog';
+import { createBlankEditorProject, ensureEditorProjectFromTheme, genEditorId } from './data/editorCatalog';
 import { COMPONENT_PLUGIN_IDS } from './data/pluginCatalog';
 
 export default function App() {
   const pixBuddyUser = usePixBuddyUser();
-  const pixBuddyUsageActive = usePixBuddyUsageActive();
   const [activeNav, setActiveNav] = useState<NavSection>('home');
+  const [windowVisible, setWindowVisible] = useState(!desktopMode);
+  const [documentVisible, setDocumentVisible] = useState(!document.hidden);
+  const previewsVisible = windowVisible && documentVisible;
+  const homePreviewsVisible = previewsVisible && activeNav === 'home';
+
+  useEffect(() => {
+    const update = () => setDocumentVisible(!document.hidden);
+    document.addEventListener('visibilitychange', update);
+    const unsubscribe = subscribeToDesktopVisibility(setWindowVisible);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+  useEffect(() => { setHomePreviewDemand(homePreviewsVisible); }, [homePreviewsVisible]);
+
   const [themes, setThemes] = useState<ThemeItem[]>(INITIAL_THEMES);
   const [devices, setDevices] = useState<DeviceInfo[]>(desktopMode ? [] : INITIAL_DEVICES);
   const [activeDeviceId, setActiveDeviceId] = useState<string>(INITIAL_DEVICES[0].id);
@@ -207,17 +224,22 @@ export default function App() {
   const previewRevision = activeDevice.playbackProjectRevision;
   useEffect(() => {
     const serial = activeDevice.serial;
-    if (!desktopMode || !serial || !previewRevision) return;
+    if (!desktopMode || !homePreviewsVisible || !serial || !previewRevision) return;
+    if (playbackProject?.serial === serial && playbackProject.revision === previewRevision) return;
     let cancelled = false;
     void playbackPreviewProject(serial, previewRevision).then(theme => {
       if (!cancelled && theme) setPlaybackProject({ serial, revision: previewRevision, theme });
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [activeDevice.serial, previewRevision]);
+  }, [activeDevice.serial, homePreviewsVisible, playbackProject, previewRevision]);
 
   const playbackPreviewSource = !desktopMode ? undefined : previewRevision
     ? playbackProject?.serial === activeDevice.serial && playbackProject.revision === previewRevision ? playbackProject.theme : undefined
     : activeTheme.id === activeDevice.themeId ? activeTheme : undefined;
+
+  const coverTheme = !desktopMode || activeTheme.id === activeDevice.themeId ? activeTheme : undefined;
+  const playbackCover = coverTheme?.thumbnailUrl ?? coverTheme?.imageUrl;
+  const playbackCoverKey = JSON.stringify([currentScopeKey, effectiveActiveTheme.id, previewRevision]);
 
   const scopedPlaylists = useMemo(
     () =>
@@ -1690,7 +1712,9 @@ export default function App() {
   const isInEditor = activeNav === 'creator' && Boolean(editorSession);
 
   return (
+    <PreviewVisibility.Provider value={previewsVisible}>
     <div
+      data-previews-hidden={!previewsVisible || undefined}
       className="flex h-screen w-full overflow-hidden bg-[#F7F7FC]"
     >
       {desktopMode && (!libraryReady || librarySaving || libraryError) && (
@@ -1889,6 +1913,9 @@ export default function App() {
                   .filter((t): t is ThemeItem => Boolean(t)) : undefined}
                 activeTheme={effectiveActiveTheme}
                 previewSource={playbackPreviewSource}
+                previewsVisible={homePreviewsVisible}
+                cover={playbackCover}
+                coverKey={playbackCoverKey}
                 activeDevice={activeDevice}
                 isPlaying={isPlaying}
                 overlayPlugins={enabledPlugins}
@@ -1907,24 +1934,13 @@ export default function App() {
               />
             ) : (
               desktopMode && activeNav === 'profile' ? <PixBuddyAccount /> :
-              desktopMode && activeNav === 'plugins' && !pixBuddyUsageActive ?
-                <section className="space-y-3 rounded-2xl bg-white p-6">
-                  <h2 className="font-bold">插件中心</h2>
-                  <p className="text-sm">使用期有效时可使用插件。</p>
-                  <button type="button" className="rounded-xl bg-[#5E45F8] px-4 py-2 text-sm text-white"
-                    onClick={showPixBuddyUsage}>{pixBuddyUser ? '兑换使用时间' : '登录或注册试用'}</button>
-                </section> : <SecondaryViews
+              <SecondaryViews
                 searchQuery={searchQuery}
                 onClearSearch={() => setSearchQuery('')}
                 section={activeNav}
-                renderOnline={() => desktopMode ? <OnlineMarketplace themes={themes} search={searchQuery}
+                renderOnline={() => desktopMode ? <OnlineMarketplace themes={themes} search={searchQuery} device={activeDevice}
                   signedIn={Boolean(pixBuddyUser)} restoring={pixBuddyUser === undefined}
-                  onImport={handleImportLocalThemes} onOpen={project => {
-                    editorReturnNav.current = 'online';
-                    editorOutputTarget.current = null;
-                    setEditorSession({ project, sessionId: crypto.randomUUID() });
-                    setActiveNav('creator');
-                  }} /> : <section className="space-y-3 rounded-2xl bg-white p-6">
+                  onImport={handleImportLocalThemes} /> : <section className="space-y-3 rounded-2xl bg-white p-6">
                     <h2 className="font-bold">在线资源</h2>
                     <p className="text-sm">请在 PixBuddy 桌面客户端查看在线资源。</p>
                   </section>}
@@ -2017,16 +2033,8 @@ export default function App() {
                 }}
                 className="h-10 shrink-0 overflow-hidden rounded-lg bg-[#160F30] shadow-xs ring-1 ring-[#E5E2F4] transition-all duration-200"
               >
-                <PlaybackArtwork
-                  theme={effectiveActiveTheme}
-                  source={playbackPreviewSource}
-                  device={activeDevice}
-                  playing={isPlaying}
-                  className="h-full w-full"
-                  showClock={false}
-                  fillDesktopFrame
-                  portrait={activeDevice.orientation === 'portrait'}
-                />
+                <PlaybackCover key={playbackCoverKey} cover={playbackCover} snapshot={activeDevice.preview}
+                  title={effectiveActiveTheme.displayName} />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-bold text-[#1A172B]">
@@ -2105,14 +2113,24 @@ export default function App() {
               </div>
             </div>
 
+            <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
               className="flex items-center gap-2 rounded-full bg-gradient-to-r from-[#6A52FF] to-[#563CEB] px-5 py-2 text-[12.5px] font-bold text-white shadow-[0_8px_20px_rgba(94,69,248,0.32)] transition-all duration-150 hover:scale-[1.02] hover:shadow-[0_10px_24px_rgba(94,69,248,0.42)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5E45F8] whitespace-nowrap shrink-0"
             >
               <ImageIcon className="h-3.5 w-3.5" />
-              <span>更换内容</span>
+              <span>更换</span>
             </button>
+            <button type="button" disabled={Boolean(editorSession)} onClick={() => {
+              editorReturnNav.current = activeNav;
+              editorOutputTarget.current = null;
+              setEditorSession({ project: createBlankEditorProject(activeDevice), sessionId: crypto.randomUUID() });
+              setActiveNav('creator');
+            }} className="flex items-center gap-1.5 rounded-full border border-[#DED5FF] bg-[#F3EEFF] px-4 py-2 text-[12.5px] font-bold text-[#5E45F8] hover:bg-[#E9E0FF] disabled:opacity-50 whitespace-nowrap">
+              <Plus className="h-3.5 w-3.5" />新建
+            </button>
+            </div>
           </footer>
         </div>
       </div>
@@ -2170,6 +2188,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </PreviewVisibility.Provider>
   );
 }
 

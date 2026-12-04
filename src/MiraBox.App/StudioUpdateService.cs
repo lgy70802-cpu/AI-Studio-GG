@@ -12,6 +12,7 @@ internal sealed class StudioUpdateService(HttpClient client, string cache, bool 
     internal sealed record Manifest(string Version, string Notes, string Url, string Sha256, long Bytes);
     internal static Version CurrentVersion => Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
     Manifest? available;
+    internal string? AvailableVersion => available?.Version;
 
     internal static Uri ValidateUrl(string value, bool allowLoopback)
     {
@@ -36,7 +37,11 @@ internal sealed class StudioUpdateService(HttpClient client, string cache, bool 
     internal async Task<Manifest?> Check(string source, CancellationToken token)
     {
         available = null;
-        using var response = await Open(ValidateUrl(source, allowLoopback), token);
+        HttpResponseMessage sourceResponse;
+        try { sourceResponse = await Open(ValidateUrl(source, allowLoopback), token); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound &&
+            new Uri(source).AbsolutePath == "/api/client/v1/pixbuddy/update.json") { return null; }
+        using var response = sourceResponse;
         using var stream = await response.Content.ReadAsStreamAsync(token);
         using var memory = new MemoryStream();
         var buffer = new byte[8192];

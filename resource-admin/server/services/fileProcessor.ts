@@ -117,7 +117,7 @@ function detectMagicType(buf: Buffer, ext: string): { kind: ResourceKind; mime: 
   }
   // ZIP / .mirabox / .d92pkg: PK 03 04
   if (buf[0] === 0x50 && buf[1] === 0x4b && (buf[2] === 0x03 || buf[2] === 0x05)) {
-    return { kind: 'template', mime: 'application/zip' };
+    return { kind: ext === '.pixbuddyplugin' ? 'plugin_capability' : 'template', mime: 'application/zip' };
   }
   // SVG check
   if (ext === '.svg') {
@@ -241,6 +241,9 @@ export async function processUploadedBuffer(
   if (!detected) {
     throw new Error(`文件魔数校验失败：文件内容与扩展名 ${ext} 不匹配或不在白名单内。`);
   }
+
+  if (ext === '.pixbuddyplugin' && (detected.kind !== 'plugin_capability' || rawBuffer.length > 64 * 1024 * 1024))
+    throw new Error('插件包必须是 64 MiB 以内的 ZIP 文件。');
 
   let finalBuffer = rawBuffer;
   let sanitized = false;

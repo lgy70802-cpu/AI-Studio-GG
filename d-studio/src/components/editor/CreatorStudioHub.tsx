@@ -1,3 +1,4 @@
+import { EditorColorInput } from './EditorColorInput';
 import { desktopMode, importVideo, isLocalVideo } from '../../services/desktopBridge';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1136,28 +1137,25 @@ export const CreatorStudioHub: React.FC<CreatorStudioHubProps> = ({
                   <div className="grid grid-cols-3 gap-2">
                     <div>
                       <label className="text-[11px] font-semibold text-[#6B6880]">起始色</label>
-                      <input
-                        type="color"
+                      <EditorColorInput
                         value={mockG1}
-                        onChange={(e) => setMockG1(e.target.value)}
+                        onChange={(color) => setMockG1(color)}
                         className="mt-1 h-8 w-full cursor-pointer rounded border border-[#E6E4F2]"
                       />
                     </div>
                     <div>
                       <label className="text-[11px] font-semibold text-[#6B6880]">结束色</label>
-                      <input
-                        type="color"
+                      <EditorColorInput
                         value={mockG2}
-                        onChange={(e) => setMockG2(e.target.value)}
+                        onChange={(color) => setMockG2(color)}
                         className="mt-1 h-8 w-full cursor-pointer rounded border border-[#E6E4F2]"
                       />
                     </div>
                     <div>
                       <label className="text-[11px] font-semibold text-[#6B6880]">强调色</label>
-                      <input
-                        type="color"
+                      <EditorColorInput
                         value={mockAccent}
-                        onChange={(e) => setMockAccent(e.target.value)}
+                        onChange={(color) => setMockAccent(color)}
                         className="mt-1 h-8 w-full cursor-pointer rounded border border-[#E6E4F2]"
                       />
                     </div>

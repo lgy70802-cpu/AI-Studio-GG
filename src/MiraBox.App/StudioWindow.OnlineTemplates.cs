@@ -1,4 +1,6 @@
 using System.IO;
+using System.IO.Compression;
+using MiraBox.Core;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -15,10 +17,15 @@ public sealed partial class StudioWindow
         var root = new Uri(PixBuddyAccountUri(), "/api/client/v1/");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
-        if (command == "online-templates")
+        if (command is "online-templates" or "online-plugins")
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, "pixbuddy/templates"));
-            var result = await ReadTemplateResponse(request, timeout.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, command == "online-plugins" ? "pixbuddy/plugins" : "pixbuddy/templates"));
+            JsonElement result;
+            try { result = await ReadTemplateResponse(request, timeout.Token); }
+            catch (HttpRequestException ex) when (command == "online-plugins" && ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return Array.Empty<object>();
+            }
             return result.GetProperty("items").EnumerateArray().Select(item => new {
                 id = item.GetProperty("id").GetString(),
                 name = item.GetProperty("name").GetString(),
@@ -38,23 +45,82 @@ public sealed partial class StudioWindow
         };
         AuthorizePixBuddyRequest(download);
         var payload = await ReadTemplateResponse(download, timeout.Token);
-        if (payload.GetProperty("kind").GetString() != "template")
-            throw new InvalidDataException("所选资源不是主题模板。");
+        var plugin = command == "online-plugin-download";
+        if (payload.GetProperty("kind").GetString() != (plugin ? "plugin_capability" : "template"))
+            throw new InvalidDataException("所选资源类型与目录不符。");
         if (payload.GetProperty("dependencies").GetArrayLength() != 0)
             throw new InvalidDataException("此测试版支持无外部素材依赖的模板。");
         var file = payload.GetProperty("files").EnumerateArray().FirstOrDefault(entry =>
-            entry.GetProperty("role").GetString() == "package" && entry.GetProperty("ext").GetString() == ".d92pkg");
+            entry.GetProperty("role").GetString() == (plugin ? "primary" : "package") &&
+            entry.GetProperty("ext").GetString() == (plugin ? ".pixbuddyplugin" : ".d92pkg"));
         if (file.ValueKind == JsonValueKind.Undefined ||
             !Uri.TryCreate(root, file.GetProperty("url").GetString(), out var address) ||
-            address.GetLeftPart(UriPartial.Authority) != root.GetLeftPart(UriPartial.Authority))
+            address.GetLeftPart(UriPartial.Authority) != root.GetLeftPart(UriPartial.Authority) ||
+            !address.AbsolutePath.StartsWith("/api/storage/", StringComparison.Ordinal))
             throw new InvalidDataException("模板包下载地址无效。");
         using var package = new HttpRequestMessage(HttpMethod.Get, address);
         AuthorizePixBuddyRequest(package);
-        var bytes = await ReadStudioResponse(package, 32 * 1024 * 1024, timeout.Token);
+        var bytes = await ReadStudioResponse(package, (plugin ? 64 : 32) * 1024 * 1024, timeout.Token);
         var checksum = Convert.ToHexString(SHA256.HashData(bytes));
         if (!checksum.Equals(file.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("模板包校验失败。");
+            throw new InvalidDataException("资源包校验失败。");
+        if (plugin)
+        {
+            await commands.WaitAsync(timeout.Token);
+            try
+            {
+                var canUpgrade = CanUpgradeChronoDance();
+                return await Task.Run(() => InstallOnlinePlugin(bytes, canUpgrade), timeout.Token);
+            }
+            finally { commands.Release(); }
+        }
         return new { resourceId = id, version = payload.GetProperty("version").GetString(), manifest = payload.GetProperty("manifest") };
+    }
+
+    CraftPluginImport InstallOnlinePlugin(byte[] bytes, bool allowChronoDanceUpgrade)
+    {
+        const long expandedLimit = 256L * 1024 * 1024;
+        var staging = Directory.CreateTempSubdirectory("pixbuddy-plugin-").FullName;
+        try
+        {
+            using var zip = new ZipArchive(new MemoryStream(bytes, writable: false));
+            if (zip.Entries.Count is 0 or > 2048 || zip.Entries.Any(entry => entry.Length > expandedLimit) ||
+                zip.Entries.Sum(entry => entry.Length) > expandedLimit)
+                throw new InvalidDataException("插件包的解压大小超出限制。");
+            var buffer = new byte[81920];
+            foreach (var entry in zip.Entries)
+            {
+                var name = entry.FullName.TrimEnd('/');
+                if (name.Split('/').Any(part => part is "" or "." or ".." || part.EndsWith('.') || part.EndsWith(' ') ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+                    throw new InvalidDataException("插件包包含无效路径。");
+                var destination = Path.GetFullPath(Path.Combine(staging, name));
+                if (!destination.StartsWith(staging + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("插件包包含无效路径。");
+                if (entry.Name.Length == 0) Directory.CreateDirectory(destination);
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    using var source = entry.Open();
+                    using var target = new FileStream(destination, FileMode.CreateNew);
+                    long remaining = entry.Length;
+                    int count;
+                    while ((count = source.Read(buffer)) > 0)
+                    {
+                        remaining -= count;
+                        if (remaining < 0) throw new InvalidDataException("插件包声明的解压大小无效。");
+                        target.Write(buffer, 0, count);
+                    }
+                    if (remaining != 0) throw new InvalidDataException("插件包内容不完整。");
+                }
+            }
+            if (File.Exists(Path.Combine(staging, "manifest.json")))
+                return CraftStore.Import(staging, DateTimeOffset.UtcNow, allowChronoDanceUpgrade: allowChronoDanceUpgrade);
+            var folders = Directory.GetDirectories(staging).Where(folder => File.Exists(Path.Combine(folder, "manifest.json"))).ToArray();
+            if (folders.Length != 1) throw new InvalidDataException("插件包需要包含一个 manifest.json。");
+            return CraftStore.Import(folders[0], DateTimeOffset.UtcNow, allowChronoDanceUpgrade: allowChronoDanceUpgrade);
+        }
+        finally { Directory.Delete(staging, recursive: true); }
     }
 
     async Task<string?> OnlineArtwork(JsonElement message)

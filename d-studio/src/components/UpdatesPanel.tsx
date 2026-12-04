@@ -11,7 +11,11 @@ export function UpdatesPanel({ flush, embedded = false }: { flush: () => Promise
   const [percent, setPercent] = useState(-1);
   useEffect(() => {
     if (!desktopMode) return;
-    void updateStatus().then(status => { setVersion(status.version); setSource(status.source); }).catch(error => setMessage(error.message));
+    void updateStatus().then(async status => {
+      setVersion(status.version);
+      setSource(status.source);
+      if (status.source) await check(status.source);
+    }).catch(error => setMessage(error.message));
     const update = (event: Event) => {
       const value = (event as CustomEvent<{phase: string; percent: number}>).detail;
       setMessage(value.phase); setPercent(value.percent);
@@ -19,10 +23,10 @@ export function UpdatesPanel({ flush, embedded = false }: { flush: () => Promise
     window.addEventListener('studio-update-progress', update);
     return () => window.removeEventListener('studio-update-progress', update);
   }, []);
-  async function check() {
+  async function check(url = source) {
     setBusy(true); setMessage('正在检查更新…'); setAvailable(null); setPercent(-1);
     try {
-      const result = await checkUpdates(source);
+      const result = await checkUpdates(url);
       setVersion(result.current); setAvailable(result.available);
       setMessage(result.available ? `发现新版本 ${result.available.Version}` : '当前已是最新版本');
     } catch (error) { setMessage('检查失败：' + (error as Error).message); }
@@ -30,7 +34,7 @@ export function UpdatesPanel({ flush, embedded = false }: { flush: () => Promise
   }
   async function install() {
     setBusy(true); setInstalling(true); setPercent(-1); setMessage('正在准备更新…');
-    try { await flush(); await installUpdate(); }
+    try { await flush(); await installUpdate(available!.Version); }
     catch (error) { setMessage('更新未完成：' + (error as Error).message); }
     finally { setBusy(false); setInstalling(false); }
   }
@@ -55,7 +59,7 @@ export function UpdatesPanel({ flush, embedded = false }: { flush: () => Promise
         <p className="font-semibold font-mono-tabular">版本 {available.Version} · {(available.Bytes / 1024 / 1024).toFixed(1)} MiB</p>
         <p className="whitespace-pre-wrap">{available.Notes || '发行方未提供更新说明。'}</p>
         <p>请先保存编辑器中的修改。软件会校验安装包，备份配置和旧程序，然后退出并打开安装器。安装完成后启动新版。</p>
-        <button disabled={busy} onClick={() => void install()} className="rounded-xl bg-[#5E45F8] px-4 py-2 font-semibold text-white disabled:opacity-50">备份并安装更新</button>
+        <button disabled={busy} onClick={() => void install()} className="rounded-xl bg-[#5E45F8] px-4 py-2 font-semibold text-white disabled:opacity-50">下载并重启更新</button>
       </div>}
       {installing && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#140B36]/45 p-5 backdrop-blur-sm">
         <div className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 shadow-xl">

@@ -51,6 +51,13 @@ clientRouter.get('/catalog', (req, res) => {
 const previewUrl = (id: string) => '/api/client/v1/pixbuddy/previews/' + encodeURIComponent(id);
 const safeResourceId = /^[a-zA-Z0-9_-]{1,80}$/;
 
+clientRouter.get('/pixbuddy/update.json', (_req, res) => {
+  const manifest = process.env.PIXBUDDY_UPDATE_MANIFEST;
+  res.set('Cache-Control', 'no-store');
+  if (!manifest || !path.isAbsolute(manifest) || !fs.existsSync(manifest)) return res.sendStatus(404);
+  return res.type('application/json').sendFile(manifest);
+});
+
 clientRouter.get('/pixbuddy/catalog', (_req, res) => {
   const rows = db.prepare(`
     WITH published_media AS (
@@ -85,8 +92,9 @@ clientRouter.get('/pixbuddy/catalog', (_req, res) => {
   res.set('Cache-Control', 'no-store').json({ version: 1, items });
 });
 
-clientRouter.get('/pixbuddy/templates', (_req, res) => {
-  const { items } = queryResources({ kind: 'template', entitlement: 'free', onlyPublished: true, limit: 100 });
+clientRouter.get(['/pixbuddy/templates', '/pixbuddy/plugins'], (req, res) => {
+  const kind = /\/plugins\/?$/.test(req.path) ? 'plugin_capability' : 'template';
+  const { items } = queryResources({ kind, entitlement: 'free', onlyPublished: true, limit: 100 });
   res.set('Cache-Control', 'no-store').json({ items: items.filter(item => safeResourceId.test(item.id))
     .map(({ id, name, publishedVersion, downloads, createdAt }) => ({
       id, name, publishedVersion, downloads, createdAt, thumbUrl: previewUrl(id),
@@ -99,7 +107,7 @@ clientRouter.get('/pixbuddy/previews/:id', (req, res) => {
     WITH published AS (
       SELECT v.id FROM resources r JOIN resource_versions v ON v.id=r.published_version_id AND v.resource_id=r.id
       WHERE r.id=? AND r.status='published' AND v.status='published' AND r.entitlement='free'
-        AND r.kind IN ('image','video','template')
+        AND r.kind IN ('image','video','template','plugin_capability')
     ), covers AS (
       SELECT storage_key AS key, 0 AS priority FROM pixbuddy_cos_covers WHERE version_id IN (SELECT id FROM published)
       UNION ALL

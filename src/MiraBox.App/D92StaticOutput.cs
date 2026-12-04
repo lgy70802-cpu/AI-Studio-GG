@@ -26,7 +26,7 @@ internal static class D92StaticImage
         _ => throw new ArgumentOutOfRangeException(nameof(rotation))
     };
 
-    public static byte[] Encode(int rotation, Action<DrawingContext, Size> draw, string model = "D92")
+    public static byte[] Encode(int rotation, Action<DrawingContext, Size> draw, string model = "D92", int quality = 90)
     {
         var geometry = Geometry(rotation, model);
         var canvas = new Size(geometry.Width, geometry.Height);
@@ -41,20 +41,35 @@ internal static class D92StaticImage
         var bitmap = new RenderTargetBitmap(geometry.Width, geometry.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         BitmapSource output = rotation == 0 ? bitmap : new TransformedBitmap(bitmap, new RotateTransform(rotation));
-        var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
+        return EncodeJpeg(output, quality);
+    }
+
+    internal static byte[] EncodePlugin(int rotation, BitmapSource image, string model)
+    {
+        var geometry = Geometry(rotation, model);
+        if (image.PixelWidth != geometry.Width || image.PixelHeight != geometry.Height ||
+            image.Format != PixelFormats.Bgr24 && image.Format != PixelFormats.Bgr32 && image.Format != PixelFormats.Gray8)
+            return Encode(rotation, image, model, quality: 80);
+        var output = rotation == 0 ? image : new TransformedBitmap(image, new RotateTransform(rotation));
+        return EncodeJpeg(output, 80);
+    }
+
+    static byte[] EncodeJpeg(BitmapSource output, int quality)
+    {
+        var encoder = new JpegBitmapEncoder { QualityLevel = quality };
         encoder.Frames.Add(BitmapFrame.Create(output));
         using var stream = new MemoryStream();
         encoder.Save(stream);
         return stream.ToArray();
     }
 
-    public static byte[] Encode(int rotation, BitmapSource image, string model = "D92") => Encode(rotation, (context, size) =>
+    public static byte[] Encode(int rotation, BitmapSource image, string model = "D92", int quality = 90) => Encode(rotation, (context, size) =>
     {
         var scale = Math.Min(size.Width / image.PixelWidth, size.Height / image.PixelHeight);
         var width = image.PixelWidth * scale;
         var height = image.PixelHeight * scale;
         context.DrawImage(image, new Rect((size.Width - width) / 2, (size.Height - height) / 2, width, height));
-    }, model);
+    }, model, quality);
 
     public static void RequireTransportRaster(ReadOnlySpan<byte> jpeg, string model = "D92")
     {
@@ -196,13 +211,14 @@ internal interface ID92PlaybackTransport : ID92RenderTarget
 }
 
 internal sealed class D92PlaybackTransport(ILogger logger, bool highRateVideo = false, string model = "D92", string? serial = null,
-    bool allowD69Video = false) : ID92PlaybackTransport
+    bool allowD69Video = false, bool adaptivePlugin = false) : ID92PlaybackTransport
 {
     readonly D92HidRenderTarget sender = new(logger, experimentalHighFrameRate: highRateVideo,
         confirmedDevice: model == "D69" ? new DeviceDescriptor(OutputDeviceKeys.UsbScreen(model, serial!), model,
             DeviceTransport.UsbHid, new("usb:2100:0027", serial, IdentityConfidence.VerifiedStable),
             new(serial!, "", 0), true) : null, experimentalD69Video: model == "D69" && allowD69Video,
-        skipRepeatedStillFrames: model == "D92" && !highRateVideo && D92StaticOutput.StillHeartbeatOnly);
+        skipRepeatedStillFrames: model == "D92" && !highRateVideo && D92StaticOutput.StillHeartbeatOnly,
+        experimentalD69PluginRate: model == "D69" && adaptivePlugin);
     public event Action<D92OutputState>? StateChanged
     {
         add => sender.StateChanged += value;
@@ -247,11 +263,12 @@ internal sealed partial class D92StaticOutput : IDisposable
     Submission submission = new(Guid.NewGuid(), null, "wallpaper", Stopwatch.GetTimestamp());
     Guid requestedSubmissionId;
 
-    public D92StaticOutput(string serial, int rotation, byte[] jpeg, bool identification, string model = "D92", bool allowD69Video = false)
-        : this(serial, rotation, jpeg, identification, (logger, video) => new D92PlaybackTransport(logger, video, model, serial, allowD69Video), null,
+    public D92StaticOutput(string serial, int rotation, byte[] jpeg, bool identification, string model = "D92", bool allowD69Video = false, bool adaptivePlugin = false)
+        : this(serial, rotation, jpeg, identification, (logger, video) => new D92PlaybackTransport(logger, video, model, serial, allowD69Video, adaptivePlugin), null,
             model, allowD69Video)
     {
         Model = model;
+        AdaptivePlugin = adaptivePlugin;
         if (model == "D69")
         {
             _ = D92StaticImage.Geometry(rotation, model);
@@ -345,13 +362,15 @@ internal sealed partial class D92StaticOutput : IDisposable
     internal double LastWriteMilliseconds => Volatile.Read(ref lastWriteMilliseconds);
     internal int LiveFramesPerSecond { get; set; } = 1;
     internal bool PreferFreshLiveFrames { get; set; }
+    internal bool AdaptivePlugin { get; }
+    internal volatile int PluginEffectiveFps = MaxLiveFps;
     internal volatile bool LiveFramePaused;
     TaskCompletionSource? nextLiveFrame;
     double maximumLiveFrameGapMs;
 
     internal double TakeMaximumLiveFrameGapMs() => Interlocked.Exchange(ref maximumLiveFrameGapMs, 0);
 
-    async Task WaitForLiveFrame(byte[]? previous, CancellationToken token)
+    async Task WaitForLiveFrame(byte[]? previous, CancellationToken token, int timeoutMs = 35)
     {
         if (previous is null) return;
         Task changed;
@@ -362,7 +381,7 @@ internal sealed partial class D92StaticOutput : IDisposable
             changed = nextLiveFrame.Task;
         }
         // Keep the device fed when rendering pauses or an animation stops producing frames.
-        try { await changed.WaitAsync(TimeSpan.FromMilliseconds(35), token).ConfigureAwait(false); }
+        try { await changed.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), token).ConfigureAwait(false); }
         catch (TimeoutException) { }
     }
 
@@ -498,7 +517,7 @@ internal sealed partial class D92StaticOutput : IDisposable
             bool transportBlocked = false;
             byte[]? displayFrame = null, previousLiveFrame = null;
             byte[]? sourceFrame = null, previousLiveSource = null;
-            long lastFreshDelivery = 0;
+            long lastFreshDelivery = 0, lastPluginFrameStart = 0;
             var previousFrames = Frames;
             var previousConnections = Connections;
             sender.FrameCompleted += result =>
@@ -660,10 +679,25 @@ internal sealed partial class D92StaticOutput : IDisposable
                     await Task.Delay(1000, token).ConfigureAwait(false);
                     return displayFrame = DisplayFrame(CurrentStill, true);
                 }
+                if (path == null && AdaptivePlugin)
+                {
+                    var target = PluginEffectiveFps;
+                    if (lastPluginFrameStart != 0 && target < MaxLiveFps)
+                    {
+                        var wait = TimeSpan.FromSeconds(1d / target) - Stopwatch.GetElapsedTime(lastPluginFrameStart);
+                        if (wait > TimeSpan.Zero) await Task.Delay(wait, token).ConfigureAwait(false);
+                    }
+                    lastPluginFrameStart = Stopwatch.GetTimestamp();
+                }
                 if (path == null && PreferFreshLiveFrames)
                 {
                     if (LiveFramePaused) lastFreshDelivery = 0;
-                    else await WaitForLiveFrame(previousLiveSource, token).ConfigureAwait(false);
+                    else
+                    {
+                        var waitMs = AdaptivePlugin ?
+                            lastFreshDelivery != 0 && Stopwatch.GetElapsedTime(lastFreshDelivery).TotalMilliseconds > 120 ? 200 : 5 : 35;
+                        await WaitForLiveFrame(previousLiveSource, token, waitMs).ConfigureAwait(false);
+                    }
                 }
                 sourceFrame = await RenderFrame(token).ConfigureAwait(false);
                 return displayFrame = DisplayFrame(sourceFrame, false);

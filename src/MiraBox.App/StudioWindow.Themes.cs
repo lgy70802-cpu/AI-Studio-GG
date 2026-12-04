@@ -183,7 +183,7 @@ public sealed partial class StudioWindow
                 session.CaptureMilliseconds += System.Diagnostics.Stopwatch.GetElapsedTime(now).TotalMilliseconds;
                 session.Captures++;
             }
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(session.LastPreview).TotalSeconds >= 1)
+            if (HomePreviewActive && System.Diagnostics.Stopwatch.GetElapsedTime(session.LastPreview).TotalSeconds >= 1)
             {
                 themePreviews[serial] = EncodePreview(session.Renderer.DecodePreview(jpeg));
                 session.LastPreview = now;

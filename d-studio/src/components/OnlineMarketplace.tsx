@@ -1,17 +1,17 @@
-import { Film, Image, LayoutTemplate, RefreshCw, X } from 'lucide-react';
+import { Film, Image, Puzzle, LayoutTemplate, RefreshCw, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ThemeItem } from '../data/themes';
-import { downloadOnlineWallpaper, listOnlineWallpapers, loadOnlineArtwork, downloadOnlineTemplate, listOnlineTemplates } from '../services/desktopBridge';
+import type { DeviceInfo, ThemeItem } from '../data/themes';
+import { downloadOnlineWallpaper, listOnlineWallpapers, loadOnlineArtwork, downloadOnlineTemplate, listOnlineTemplates, listOnlinePlugins, downloadOnlinePlugin } from '../services/desktopBridge';
 import { projectFromResource } from '../services/resourceProject';
-import { CLIENT_ENGINE_VERSION, type EditorThemeProject } from '../types/editor';
+import { CLIENT_ENGINE_VERSION } from '../types/editor';
 import { PixBuddyAccount, usePixBuddyUsageActive } from './PixBuddyAccount';
 
-const categories = ['全部', '壁纸', '视频', '主题'] as const;
+const categories = ['全部', '壁纸', '视频', '主题', '插件'] as const;
 type Category = typeof categories[number];
 type Item = { id: string; name: string; type: Exclude<Category, '全部'>; version?: string | null;
   thumbnailUrl?: string | null; hot: number; added: number };
 
-function Artwork({ url, icon }: { url?: string | null; icon: ReactNode }) {
+function Artwork({ url, icon, ratio }: { url?: string | null; icon: ReactNode; ratio: string }) {
   const viewport = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   useEffect(() => {
@@ -29,7 +29,7 @@ function Artwork({ url, icon }: { url?: string | null; icon: ReactNode }) {
     observer.observe(target);
     return () => { active = false; observer.disconnect(); };
   }, [url]);
-  return <div ref={viewport} className="relative grid aspect-[4/1] place-items-center overflow-hidden bg-[#201848] text-[#B9ACEA]">
+  return <div ref={viewport} style={{ aspectRatio: ratio }} className="relative grid place-items-center overflow-hidden bg-[#201848] text-[#B9ACEA]">
     {icon}
     {preview && <img alt="" src={preview} className="absolute inset-0 h-full w-full object-cover"
       onError={() => setPreview(null)} />}
@@ -46,13 +46,14 @@ function isNewerVersion(candidate: string, installed: string) {
 }
 
 
-export function OnlineMarketplace({ themes, search, signedIn, restoring, onImport, onOpen }: {
-  themes: ThemeItem[]; search: string; signedIn: boolean; restoring: boolean;
-  onImport: (items: ThemeItem[]) => void; onOpen: (project: EditorThemeProject) => void;
+export function OnlineMarketplace({ themes, search, device, signedIn, restoring, onImport }: {
+  themes: ThemeItem[]; search: string; device: DeviceInfo; signedIn: boolean; restoring: boolean;
+  onImport: (items: ThemeItem[]) => void;
 }) {
   const activeUsage = usePixBuddyUsageActive();
   const [media, setMedia] = useState<Awaited<ReturnType<typeof listOnlineWallpapers>>>();
   const [templates, setTemplates] = useState<Awaited<ReturnType<typeof listOnlineTemplates>>>();
+  const [plugins, setPlugins] = useState<Awaited<ReturnType<typeof listOnlinePlugins>>>();
   const [category, setCategory] = useState<Category>('全部');
   const [sort, setSort] = useState<'热门' | '新上架'>('热门');
   const [busy, setBusy] = useState(false);
@@ -70,10 +71,11 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
     let active = true;
     setLoading(true);
     setStatus('');
-    void Promise.allSettled([listOnlineWallpapers(), listOnlineTemplates()]).then(([files, projects]) => {
+    void Promise.allSettled([listOnlineWallpapers(), listOnlineTemplates(), listOnlinePlugins()]).then(([files, projects, extensions]) => {
       if (!active) return;
       if (files.status === 'fulfilled') setMedia(files.value);
       if (projects.status === 'fulfilled') setTemplates(projects.value);
+      if (extensions.status === 'fulfilled') setPlugins(extensions.value);
       if (files.status === 'rejected' || projects.status === 'rejected')
         setStatus('部分在线资源暂时无法读取，请刷新目录重试。');
       setLoading(false);
@@ -98,7 +100,7 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
         onlineResourceId: wallpaper.resourceId, onlineResourceVersion: wallpaper.resourceVersion ?? undefined,
         resolution: wallpaper.width + ' × ' + wallpaper.height,
         orientation: wallpaper.width >= wallpaper.height ? 'landscape' : 'portrait',
-        imageUrl: wallpaper.imageUrl, contentHash: wallpaper.hash,
+        imageUrl: wallpaper.imageUrl, thumbnailUrl: wallpaper.imageUrl, clockStyle: "none", desktopStatic: true, contentHash: wallpaper.hash,
         sourceWidth: wallpaper.width, sourceHeight: wallpaper.height,
         author: 'PixBuddy', downloads: '', downloadCount: 0, publishedAt: now,
         releasedLabel: '', addedAt: now, addedLabel: '刚刚', lastUsedAt: 0, useCount: 0,
@@ -113,12 +115,22 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
   }
 
 
-  async function open(id: string) {
+  async function downloadTemplate(item: Item) {
     setBusy(true);
     setStatus('正在下载和校验模板…');
     try {
-      const { manifest, resourceId, version } = await downloadOnlineTemplate(id, CLIENT_ENGINE_VERSION);
-      onOpen(projectFromResource(manifest, resourceId, version));
+      const { manifest, resourceId, version } = await downloadOnlineTemplate(item.id, CLIENT_ENGINE_VERSION);
+      const project = projectFromResource(manifest, resourceId, version);
+      const [width, height] = project.layouts[0].size;
+      const now = Date.now();
+      onImport([{ id: project.template_id, name: item.name, displayName: item.name,
+        category: '主题', source: 'official', inLibrary: true, editorProject: project,
+        onlineResourceId: resourceId, onlineResourceVersion: version, resolution: width + ' × ' + height,
+        orientation: width >= height ? 'landscape' : 'portrait', author: 'PixBuddy',
+        downloads: '', downloadCount: 0, publishedAt: item.added, addedAt: now,
+        releasedLabel: '', addedLabel: '刚刚', lastUsedAt: 0, useCount: 0, durationMinutes: 0,
+        inPlaylist: false, isFavorite: false, accentHex: '#6253E7' }]);
+      setStatus('已下载到资源库。');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : '模板下载失败。');
     } finally {
@@ -127,12 +139,29 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
   }
 
 
+  async function downloadPlugin(item: Item) {
+    setBusy(true);
+    setStatus('正在下载并校验插件…');
+    try {
+      const result = await downloadOnlinePlugin(item.id);
+      setStatus(result.AlreadyImported ? '该插件已在插件中心。' : '安装完成，可在插件中心查看和使用。');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : '插件下载失败。');
+    } finally { setBusy(false); }
+  }
+
+  function downloadItem(item: Item) {
+    if (item.type === '主题') return downloadTemplate(item);
+    if (item.type === '插件') return downloadPlugin(item);
+    return download(item.id);
+  }
+
   function requestItem(item: Item) {
     if (!signedIn || !activeUsage) {
       setPending(item);
       return;
     }
-    void (item.type === '主题' ? open(item.id) : download(item.id));
+    void downloadItem(item);
   }
 
   function completeLogin() {
@@ -140,7 +169,7 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
     const item = pending;
     loginDialog.current.close();
     setPending(null);
-    if (item) void (item.type === '主题' ? open(item.id) : download(item.id));
+    if (item) void downloadItem(item);
   }
 
   useEffect(() => {
@@ -156,7 +185,10 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
   const items: Item[] = [
     ...(media ?? []).map(item => ({ ...item, version: item.resourceVersion })),
     ...(templates ?? []).map(item => ({ ...item, type: '主题' as const })),
+    ...(plugins ?? []).map(item => ({ ...item, type: '插件' as const })),
   ];
+  const portrait = device.orientation === 'portrait';
+  const ratio = portrait ? device.nativeHeight + ' / ' + device.nativeWidth : device.nativeWidth + ' / ' + device.nativeHeight;
   const query = search.trim().toLowerCase();
   const visible = items.filter(item =>
     (category === '全部' || item.type === category) && item.name.toLowerCase().includes(query)
@@ -177,7 +209,7 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
               className={buttonClass + (value === sort ? ' bg-white text-[#5E45F8] shadow-sm' : ' text-[#514B61]')}
               onClick={() => setSort(value)}>{value}</button>)}
           </div>
-          <button type="button" disabled={busy || loading} onClick={() => setRevision(value => value + 1)}
+          <button type="button" disabled={busy || loading} onClick={() => { setRevision(value => value + 1); window.dispatchEvent(new Event('studio-online-catalog-refreshed')); }}
             className={buttonClass + ' inline-flex items-center gap-2 bg-[#F0EBFF] text-[#4E34CF]'}>
             <RefreshCw size={14} aria-hidden="true" />刷新目录
           </button>
@@ -185,7 +217,7 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
       </div>
       {(status || loading) && <p role="status" className="px-1 text-sm text-[#514B61]">{status || '正在刷新资源…'}</p>}
       {!loading && !status && !visible.length && <p className="rounded-2xl bg-white p-5 text-sm text-[#514B61]">没有符合条件的在线资源。</p>}
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className={portrait ? "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6" : "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
         {visible.map(item => {
           const isTemplate = item.type === '主题';
           const installed = themes.filter(theme =>
@@ -193,12 +225,12 @@ export function OnlineMarketplace({ themes, search, signedIn, restoring, onImpor
           const versions = installed.map(theme => theme.onlineResourceVersion)
             .filter((version): version is string => Boolean(version));
           const version = item.version;
-          const downloaded = !isTemplate && (version ? versions.includes(version) : installed.length > 0);
-          const updated = !isTemplate && Boolean(version && versions.length && versions.every(installed => isNewerVersion(version, installed)));
-          const Icon = isTemplate ? LayoutTemplate : item.type === '视频' ? Film : Image;
-          const action = isTemplate ? '打开编辑副本' : downloaded ? '已下载' : updated ? '下载新版本' : '下载到资源库';
+          const downloaded = (version ? versions.includes(version) : installed.length > 0);
+          const updated = Boolean(version && versions.length && versions.every(installed => isNewerVersion(version, installed)));
+          const Icon = isTemplate ? LayoutTemplate : item.type === '视频' ? Film : item.type === '插件' ? Puzzle : Image;
+          const action = downloaded ? '已下载' : updated ? '下载新版本' : item.type === '插件' ? '下载并安装' : '下载到资源库';
           return <li key={item.id} className="min-w-0 overflow-hidden rounded-2xl bg-white shadow-[0_6px_24px_rgba(26,23,43,0.06)]">
-            <Artwork url={item.thumbnailUrl} icon={<Icon size={26} aria-hidden="true" />} />
+            <Artwork ratio={ratio} url={item.thumbnailUrl} icon={<Icon size={26} aria-hidden="true" />} />
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3">
               <div className="min-w-0 flex-1 basis-28">
                 <h3 className="truncate text-sm font-semibold text-[#1A172B]" title={item.name}>{item.name}</h3>

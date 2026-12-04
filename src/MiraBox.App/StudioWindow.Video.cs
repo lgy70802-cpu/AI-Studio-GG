@@ -115,15 +115,24 @@ public sealed partial class StudioWindow
         }
     }
 
+    void UpdateVideoPreviewDemand()
+    {
+        foreach (var (serial, output) in outputs)
+            if (output.VideoPath != null) output.SetVideoPreviewRequest(VideoPreviewDemand(serial));
+    }
+
+    DeskDisplay.Core.Models.VideoPreviewRequest VideoPreviewDemand(string serial) =>
+        HomePreviewActive && serial == selected
+            ? new DeskDisplay.Core.Models.VideoPreviewRequest(true, 800, 800, 1)
+            : DeskDisplay.Core.Models.VideoPreviewRequest.Disabled;
+
     string? PreviewData(SavedDevice device)
     {
         if (themePreviews.TryGetValue(device.Serial, out var themePreview)) return themePreview;
         if (outputs.TryGetValue(device.Serial, out var output) && output.VideoPath != null)
         {
-            output.SetVideoPreviewRequest(device.Serial == selected
-                ? new DeskDisplay.Core.Models.VideoPreviewRequest(true, 800, 800, 1)
-                : DeskDisplay.Core.Models.VideoPreviewRequest.Disabled);
-            if (output.VideoPreview is { } frame)
+            output.SetVideoPreviewRequest(VideoPreviewDemand(device.Serial));
+            if (HomePreviewActive && output.VideoPreview is { } frame)
             {
                 var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 80 };
                 encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frame));

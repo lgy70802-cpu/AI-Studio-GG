@@ -49,6 +49,67 @@ interface PluginCenterViewProps {
   onPomodoroAction: (action: "toggle" | "reset") => void;
 }
 
+const chronoDancePluginId = "com.pixbuddy.chronodance";
+const chronoDanceScores = [
+  ["wave", "行进波浪"], ["pendulum", "同步钟摆"], ["spiral", "同心螺旋"],
+  ["iris", "花瓣开合"], ["cascade", "逐行瀑布"], ["checker", "棋盘翻转"],
+  ["symmetry", "镜像对开"], ["orbit", "四组风车"], ["counterflow", "双针逆流"],
+  ["weave", "交织流线"], ["stagger", "交错剪刀"], ["scatter", "散开重聚"],
+] as const;
+const chronoDanceMediumScores = new Set<string>(["wave", "pendulum", "cascade", "symmetry", "weave"]);
+const chronoDanceLegacyScores = new Map([
+  ["Reassembly", "scatter"], ["TravelingWave", "wave"], ["Symmetry", "symmetry"],
+  ["OrbitalDance", "orbit"], ["Counterflow", "counterflow"], ["MatrixPulse", "checker"],
+]);
+
+type ImportedPluginField = {
+  label: string;
+  options?: readonly (readonly [string | number, string])[];
+};
+const chronoDanceFields: Record<string, ImportedPluginField> = {
+  choreography: {
+    label: "编舞曲目",
+    options: [
+      ["Auto", "自动轮播"],
+      ["Reassembly", "散开重聚"],
+      ["TravelingWave", "逐列波浪"],
+      ["Symmetry", "镜像开合"],
+      ["OrbitalDance", "环形旋舞"],
+      ["Counterflow", "双针逆流"],
+      ["MatrixPulse", "矩阵脉冲"],
+    ],
+  },
+  danceEveryMinutes: {
+    label: "编舞间隔",
+    options: [
+      [0, "仅在启动时播放（需勾选）"],
+      [1, "每分钟"],
+      [5, "每 5 分钟"],
+      [10, "每 10 分钟"],
+      [30, "每 30 分钟"],
+    ],
+  },
+  framesPerSecond: {
+    label: "动画提交频率",
+    options: [[5, "每秒 5 帧"], [10, "每秒 10 帧"]],
+  },
+  motionMode: {
+    label: "运动模式",
+    options: [["Quiet", "静谧"], ["Elegant", "优雅"], ["Active", "活跃"]],
+  },
+  playOnStart: { label: "启动时播放一次" },
+};
+
+function chronoDanceField(key: string, version: string, mode: unknown): ImportedPluginField | undefined {
+  const [major, minor] = version.split(".").map(Number);
+  if (major < 2 && (major !== 1 || minor < 2) || !Number.isFinite(major)) return chronoDanceFields[key];
+  if (key === "motionMode") return { label: "运动模式", options: [["Quiet", "静谧"], ["Elegant", "中等"], ["Active", "活跃"]] };
+  if (key !== "choreography") return chronoDanceFields[key];
+  const scores = mode === "Active" ? chronoDanceScores :
+    chronoDanceScores.filter(([id]) => chronoDanceMediumScores.has(id));
+  return { label: "编舞曲目", options: [["Auto", "自动轮播"], ...scores] };
+}
+
 const categories = ['全部', '时间组件', '系统监控', '媒体联动', '效率工具', '生活资讯', '互动娱乐', '其他'];
 const statuses = ['全部', '已启用', '已安装', '未安装'];
 const builtinThemeId = (pluginId: string, device: DeviceInfo) =>
@@ -657,38 +718,56 @@ export const PluginCenterView: React.FC<PluginCenterViewProps> = ({
             >
               打开实时预览
             </button>
-            {Object.entries(craftEdit.values).map(([key, value]) => (
-              <label
-                key={key}
-                className="flex items-center justify-between gap-4 text-sm"
-              >
-                {key === "hour12" ? "使用12小时制" : key}
-                <input
-                  className="min-w-0 rounded-lg border border-[#E5E2F4] px-3 py-2"
-                  type={
-                    typeof value === "boolean"
-                      ? "checkbox"
-                      : typeof value === "number"
-                        ? "number"
-                        : "text"
-                  }
-                  checked={typeof value === "boolean" ? value : undefined}
-                  value={typeof value === "boolean" ? undefined : value}
-                  onChange={(event) => {
-                    const next =
-                      typeof value === "boolean"
-                        ? event.target.checked
-                        : typeof value === "number"
-                          ? Number(event.target.value)
-                          : event.target.value;
-                    setCraftEdit({
-                      ...craftEdit,
-                      values: { ...craftEdit.values, [key]: next },
-                    });
-                  }}
-                />
-              </label>
-            ))}
+            {Object.entries(craftEdit.values).map(([key, value]) => {
+              const chronoDance = craftEdit.id === chronoDancePluginId;
+              const pluginVersion = craftPlugins.find((plugin) => plugin.Id === craftEdit.id)?.Version ?? "";
+              const field = chronoDance ? chronoDanceField(key, pluginVersion, craftEdit.values.motionMode) : undefined;
+              const label = field?.label ?? (key === "hour12" ? "使用12小时制" : key);
+              const options = field?.options;
+              const savedOption = options?.find(([option]) => String(option) === String(value));
+              const selected = chronoDance && key === "choreography" ?
+                savedOption ?? options?.find(([option]) => option === chronoDanceLegacyScores.get(String(value))) ?? options?.[0] : savedOption;
+              const controlClass = "min-w-0 rounded-lg border border-[#E5E2F4] px-3 py-2";
+              const setValue = (next: string | number | boolean) => {
+                setCraftEdit({
+                  ...craftEdit,
+                  values: { ...craftEdit.values, [key]: next },
+                });
+              };
+              return (
+                <label key={key} className="flex items-center justify-between gap-4 text-sm">
+                  {label}
+                  {options ? (
+                    <select
+                      className={controlClass + " w-52 max-w-[60%] bg-white"}
+                      disabled={chronoDance && key === "choreography" && craftEdit.values.motionMode === "Quiet"}
+                      value={selected ? String(selected[0]) : ""}
+                      onChange={(event) => {
+                        const option = options.find(([item]) => String(item) === event.target.value);
+                        if (option) setValue(option[0]);
+                      }}
+                    >
+                      {!selected && <option value="" disabled>请选择</option>}
+                      {options.map(([option, text]) => (
+                        <option key={option} value={option}>{text}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className={controlClass}
+                      type={typeof value === "boolean" ? "checkbox" : typeof value === "number" ? "number" : "text"}
+                      checked={typeof value === "boolean" ? value : undefined}
+                      value={typeof value === "boolean" ? undefined : value}
+                      onChange={(event) => setValue(
+                        typeof value === "boolean" ? event.target.checked
+                          : typeof value === "number" ? Number(event.target.value)
+                            : event.target.value,
+                      )}
+                    />
+                  )}
+                </label>
+              );
+            })}
             {Object.keys(craftEdit.values).length === 0 && (
               <p className="text-sm text-[#7A7690]">此插件没有配置项。</p>
             )}

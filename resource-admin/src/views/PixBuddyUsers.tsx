@@ -54,7 +54,7 @@ export function PixBuddyUsers({ canEdit }: { canEdit: boolean }) {
       }}>
         <input aria-label="新用户邮箱" name="email" required type="email" placeholder="邮箱" className="rounded border px-2 py-1" />
         <input aria-label="新用户昵称" name="displayName" required maxLength={80} placeholder="昵称" className="rounded border px-2 py-1" />
-        <input aria-label="初始密码" name="password" required type="password" minLength={10} maxLength={128}
+        <input aria-label="初始密码" name="password" required type="password" minLength={6} maxLength={128}
           autoComplete="new-password" placeholder="初始密码" className="rounded border px-2 py-1" />
         <button disabled={busy} className="rounded bg-indigo-600 px-3 text-white">创建账号</button>
       </form>}

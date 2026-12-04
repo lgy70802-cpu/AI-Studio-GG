@@ -190,3 +190,7 @@
 .desktop-titlebar { app-region: drag; }
 .desktop-titlebar button, .desktop-titlebar input,
 .desktop-titlebar [role="dialog"] { app-region: no-drag; }
+
+[data-previews-hidden] * {
+  animation-play-state: paused !important;
+}

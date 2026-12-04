@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
+import { PreviewVisibility } from './PreviewVisibility';
 import {
   PluginItem,
   PluginPosition,
@@ -534,8 +535,10 @@ export const PluginThumbnailPreview: React.FC<PluginThumbnailPreviewProps> = ({
   pomodoroState,
   aspectRatio = '16 / 7',
   className = '',
-  liveTick = true,
+  liveTick: animate = true,
 }) => {
+  const previewsVisible = useContext(PreviewVisibility);
+  const liveTick = animate && previewsVisible;
   const [now, setNow] = useState(() => new Date());
   const [tickPhase, setTickPhase] = useState(2);
 

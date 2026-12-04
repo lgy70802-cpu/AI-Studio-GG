@@ -31,6 +31,7 @@ public sealed partial class StudioWindow : Window
     string? selected;
     bool restore = true;
     bool librarySaveFailed;
+    bool homePreviewRequested;
     bool closing;
     bool closed;
     readonly CancellationTokenSource shutdown = new();
@@ -52,12 +53,15 @@ public sealed partial class StudioWindow : Window
         library = new StudioLibraryStore(dataRoot);
         Load();
         LoadWindowPreferences();
+        CraftStore.RecoverChronoDanceUpgrade();
         LoadSchedules();
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnSystemPower;
         Title = "小屏宝PixBuddy";
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/MiraBox.App;component/Assets/PixBuddy.ico"));
         Width = 1440; Height = 940; MinWidth = 720; MinHeight = 640;
         InitializeWindowFrame();
+        StateChanged += (_, _) => PublishWindowVisibility();
+        IsVisibleChanged += (_, _) => PublishWindowVisibility();
         Loaded += async (_, _) =>
         {
             try
@@ -194,6 +198,7 @@ public sealed partial class StudioWindow : Window
     }
     async Task StopCore(string serial)
     {
+        pluginOutputSessions.Remove(serial);
         if (pluginOutputs.Remove(serial, out var plugin))
         {
             plugin.Dispose();
@@ -225,7 +230,7 @@ public sealed partial class StudioWindow : Window
         WoodlandRuntime? pluginRuntime = null;
         if (device.ThemeId?.StartsWith(PluginPrefix, StringComparison.Ordinal) == true)
         {
-            pluginRuntime = OpenPlugin(pluginHost, FindPlugin(device.ThemeId[PluginPrefix.Length..]), device);
+            pluginRuntime = OpenPlugin(pluginHost, FindPlugin(device.ThemeId[PluginPrefix.Length..]), device, output: true);
             try
             {
                 await pluginRuntime.Ready.WaitAsync(TimeSpan.FromSeconds(20));
@@ -256,7 +261,7 @@ public sealed partial class StudioWindow : Window
         try { await StopCore(device.Serial); }
         catch { pluginRuntime?.Dispose(); throw; }
         themePreviews.Remove(device.Serial);
-        var output = new D92StaticOutput(device.Serial, rotation, jpeg, false, device.Model, device.Model == "D69");
+        var output = new D92StaticOutput(device.Serial, rotation, jpeg, false, device.Model, device.Model == "D69", adaptivePlugin: pluginRuntime != null);
         output.DisplayBrightness = device.Brightness; output.DisplayStandby = device.ManualStandby;
         if (themeRenderer != null)
         {
@@ -274,20 +279,10 @@ public sealed partial class StudioWindow : Window
         if (pluginRuntime != null)
         {
             pluginOutputs[device.Serial] = pluginRuntime;
-            output.LiveFramesPerSecond = 8;
+            output.LiveFramesPerSecond = D92StaticOutput.MaxLiveFps;
+            output.PreferFreshLiveFrames = true;
             output.SubmitStill(jpeg, device.ThemeName, "clock");
-            pluginRuntime.FrameChanged += () =>
-            {
-                try
-                {
-                    if (pluginRuntime.Error is { } error) { themeErrors[device.Serial] = error; return; }
-                    var frame = FitPlugin(pluginRuntime.Frame!, device);
-                    themeErrors.Remove(device.Serial);
-                    output.SubmitStill(D92StaticImage.Encode(rotation, frame, device.Model), device.ThemeName, "clock");
-                    themePreviews[device.Serial] = EncodePreview(frame);
-                }
-                catch (Exception ex) { themeErrors[device.Serial] = ex.Message; }
-            };
+            StartPluginFrames(device, pluginRuntime, output, rotation);
         }
         var firstWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         output.Diagnostic += diagnostic =>
@@ -388,7 +383,7 @@ public sealed partial class StudioWindow : Window
                 var serial = message.GetProperty("serial").GetString();
                 var themeId = message.GetProperty("themeId").GetString();
                 var portrait = message.GetProperty("portrait").GetBoolean();
-                var frame = serial is not null && saved.TryGetValue(serial, out var device) && device.ThemeId == themeId &&
+                var frame = HomePreviewActive && serial is not null && saved.TryGetValue(serial, out var device) && device.ThemeId == themeId &&
                     device.Portrait == portrait && device.Playing && !standbySerials.Contains(serial) && pluginOutputs.ContainsKey(serial)
                     ? themePreviews.GetValueOrDefault(serial) : null;
                 Reply(new { id = message.GetProperty("id").GetString(), result = frame });
@@ -419,16 +414,16 @@ public sealed partial class StudioWindow : Window
                 return;
             }
             if (control.RootElement.TryGetProperty("command", out var online) &&
-                online.GetString() is "online-wallpapers" or "online-wallpaper-download" or "online-templates" or "online-template-download" or "online-artwork")
+                online.GetString() is "online-wallpapers" or "online-wallpaper-download" or "online-templates" or "online-template-download" or "online-plugins" or "online-plugin-download" or "online-artwork")
             {
                 var onlineId = control.RootElement.GetProperty("id").GetString();
                 try
                 {
                     var command = online.GetString()!;
-                    if (command is "online-template-download" or "online-wallpaper-download")
+                    if (command is "online-template-download" or "online-wallpaper-download" or "online-plugin-download")
                         await RequirePixBuddyUsage(online: true);
                     var result = command == "online-artwork" ? await OnlineArtwork(control.RootElement) :
-                        command.StartsWith("online-template", StringComparison.Ordinal)
+                        command.StartsWith("online-template", StringComparison.Ordinal) || command is "online-plugins" or "online-plugin-download"
                         ? await OnlineTemplateCommand(command, control.RootElement)
                         : await OnlineWallpaperCommand(command, control.RootElement);
                     Reply(new { id = onlineId, result });
@@ -458,10 +453,30 @@ public sealed partial class StudioWindow : Window
                 catch (Exception ex) { Reply(new { id = videoId, error = ex.Message }); }
                 return;
             }
+            if (control.RootElement.TryGetProperty("command", out var chronoDebug) &&
+                chronoDebug.GetString() is "debug-chrono-sample" or "debug-chrono-control" &&
+                Environment.GetEnvironmentVariable("MIRABOX_DEVTOOLS_PORT") != null)
+            {
+                var debugId = control.RootElement.GetProperty("id").GetString();
+                try { Reply(new { id = debugId, result = await ChronoDanceDebug(chronoDebug.GetString()!, control.RootElement) }); }
+                catch (Exception ex) { Reply(new { id = debugId, error = ex.Message }); }
+                return;
+            }
             if (control.RootElement.TryGetProperty("command", out var diagnostic) && diagnostic.GetString() == "debug-window-state" &&
                 Environment.GetEnvironmentVariable("MIRABOX_DEVTOOLS_PORT") != null)
             {
                 Reply(new { id = control.RootElement.GetProperty("id").GetString(), result = WindowDiagnostics() });
+                return;
+            }
+            if (control.RootElement.TryGetProperty("command", out var demand) && demand.GetString() == "home-preview-demand")
+            {
+                homePreviewRequested = control.RootElement.GetProperty("enabled").GetBoolean();
+                UpdateVideoPreviewDemand();
+                return;
+            }
+            if (control.RootElement.TryGetProperty("command", out var visibility) && visibility.GetString() == "window-visibility")
+            {
+                PublishWindowVisibility();
                 return;
             }
             if (control.RootElement.TryGetProperty("command", out var kind) && kind.GetString() == "window-control")
@@ -486,9 +501,7 @@ public sealed partial class StudioWindow : Window
             id = message.GetProperty("id").GetString();
             var command = message.GetProperty("command").GetString();
             if (command is "apply" or "apply-media" or "theme-preview" or "refresh-current-media"
-                or "playlist-start" or "playlist-step" or "schedule-run" or "package-export"
-                or "craft-preview" or "craft-settings" or "craft-configure" or "craft-apply"
-                or "craft-import" or "craft-remove" or "craft-cover")
+                or "playlist-start" or "playlist-step" or "schedule-run" or "package-export")
                 await RequirePixBuddyUsage();
             var detected = await Task.Run(() => D92HidDevice.EnumerateSupported().GroupBy(d => d.SerialNumber).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray());
             connectedSerials = detected.Select(d => d.SerialNumber).ToHashSet();
@@ -613,9 +626,12 @@ public sealed partial class StudioWindow : Window
             else if (command == "craft-import")
             {
                 var picker = new Microsoft.Win32.OpenFolderDialog { Title = "选择 Craft 或小屏宝插件文件夹", Multiselect = false };
-                result = picker.ShowDialog(this) == true
-                    ? await Task.Run(() => new CraftPluginStore(Path.Combine(dataRoot, "Plugins")).Import(picker.FolderName, DateTimeOffset.UtcNow))
-                    : null;
+                if (picker.ShowDialog(this) == true)
+                {
+                    var canUpgrade = CanUpgradeChronoDance();
+                    result = await Task.Run(() => CraftStore.Import(picker.FolderName, DateTimeOffset.UtcNow, allowChronoDanceUpgrade: canUpgrade));
+                }
+                else result = null;
             }
             else if (command == "builtin-resources") result = await ReadBuiltinResources();
             else if (command == "library-load")
@@ -671,8 +687,9 @@ public sealed partial class StudioWindow : Window
                         smoothVideo = d.SmoothVideo,
                         videoFps = outputs.GetValueOrDefault(d.Serial)?.VideoRate?.ActualFps,
                         videoTargetFps = outputs.GetValueOrDefault(d.Serial)?.VideoRate?.EffectiveFps,
-                        renderFps = themeSessions.GetValueOrDefault(d.Serial)?.ActualFps,
-                        usbFps = themeSessions.GetValueOrDefault(d.Serial)?.UsbFps,
+                        renderFps = themeSessions.GetValueOrDefault(d.Serial)?.ActualFps ?? pluginOutputSessions.GetValueOrDefault(d.Serial)?.RenderFps,
+                        usbFps = themeSessions.GetValueOrDefault(d.Serial)?.UsbFps ?? pluginOutputSessions.GetValueOrDefault(d.Serial)?.UsbFps,
+                        pluginTargetFps = pluginOutputSessions.GetValueOrDefault(d.Serial)?.Rate.Current,
                         outputStatus = !online ? "设备离线" : standbySerials.Contains(d.Serial) ? "黑屏待机（背光保持）" : themeErrors.GetValueOrDefault(d.Serial) ?? errors.GetValueOrDefault(d.Serial) ?? progress?.Message ?? (written.Contains(d.Serial) ? "正在输出" : d.Playing ? "等待恢复输出" : "已暂停输出") };
                 }).ToArray() };
             }
@@ -745,6 +762,13 @@ public sealed partial class StudioWindow : Window
                             ImageFile = remembered.ImageFile, ThemeFile = remembered.ThemeFile,
                             VideoFile = remembered.VideoFile, Flipped = remembered.Flipped };
                 }
+                if (command == "configure" && next.Portrait == previous.Portrait && next.Flipped == previous.Flipped &&
+                    pluginOutputs.GetValueOrDefault(serial)?.Timeline is { } clock && outputs.TryGetValue(serial, out var clockOutput))
+                {
+                    if (next.Playing != previous.Playing) clock.Command(next.Playing ? "resume" : "pause");
+                    clockOutput.LiveFramePaused = !next.Playing;
+                    saved[serial] = next; Save(); Reply(new { id, result = true }); return;
+                }
                 if (command == "configure" && next.Portrait == previous.Portrait && next.Flipped == previous.Flipped && themeSessions.TryGetValue(serial, out var themeOutput))
                 {
                     await themeOutput.Renderer.SetPaused(!next.Playing);
@@ -770,6 +794,8 @@ public sealed partial class StudioWindow : Window
                 }
                 else if (detected.Any(d => d.SerialNumber == serial))
                 {
+                    if (command == "configure" && !previous.Playing && next.ThemeId == PluginPrefix + CraftPluginStore.ChronoDanceId)
+                        ChronoTimeline(serial, PluginSettings(FindPlugin(CraftPluginStore.ChronoDanceId))).Command("resume");
                     try { await Start(next); }
                     catch
                     {
@@ -787,6 +813,19 @@ public sealed partial class StudioWindow : Window
         catch (Exception ex) { Log(new { at = DateTimeOffset.Now, error = ex.Message }); Reply(new { id, error = ex.Message }); }
         finally { commands.Release(); }
     }
+    bool MainWindowVisible => IsVisible && WindowState != WindowState.Minimized;
+
+    bool HomePreviewActive => MainWindowVisible && homePreviewRequested;
+
+    void PublishWindowVisibility()
+    {
+        if (!closing && browser.CoreWebView2 != null)
+        {
+            UpdateVideoPreviewDemand();
+            Reply(new { windowVisible = MainWindowVisible });
+        }
+    }
+
     void Reply(object value)
     {
         if (!closing) browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(value));

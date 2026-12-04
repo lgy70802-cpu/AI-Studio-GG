@@ -22,7 +22,7 @@ public interface ID92RenderTarget
 public sealed class D92HidRenderTarget(ILogger logger, IDeviceLease? ownership = null,
     IDeviceLeaseProvider? leases = null, DeviceDescriptor? confirmedDevice = null,
     bool experimentalHighFrameRate = false, bool experimentalD69Video = false,
-    bool skipRepeatedStillFrames = false) : ID92RenderTarget
+    bool skipRepeatedStillFrames = false, bool experimentalD69PluginRate = false) : ID92RenderTarget
 {
     private int _running;
     public event Action<D92OutputState>? StateChanged;
@@ -36,10 +36,11 @@ public sealed class D92HidRenderTarget(ILogger logger, IDeviceLease? ownership =
         var model = confirmedDevice?.ModelKey ?? "D92";
         _ = D92HidDevice.ModelIdentity(model);
         var d69 = model == "D69";
-        if (d69 && !experimentalD69Video && (experimentalHighFrameRate || frameInterval != TimeSpan.FromSeconds(1)))
+        if (d69 && !experimentalD69Video && !experimentalD69PluginRate && (experimentalHighFrameRate || frameInterval != TimeSpan.FromSeconds(1)))
             throw new NotSupportedException("D69 currently supports only the experimental one-second scene output");
         // Explicit diagnostic opt-in only; normal client callers retain the 10 FPS ceiling.
-        var minimumInterval = d69 && experimentalD69Video ? TimeSpan.FromSeconds(1d / 24) :
+        var minimumInterval = d69 && experimentalD69PluginRate ? TimeSpan.FromSeconds(1d / 30) :
+            d69 && experimentalD69Video ? TimeSpan.FromSeconds(1d / 24) :
             experimentalHighFrameRate ? TimeSpan.FromSeconds(1d / 30) : TimeSpan.FromMilliseconds(100);
         if (frameInterval < minimumInterval) throw new ArgumentOutOfRangeException(nameof(frameInterval));
         if (Interlocked.Exchange(ref _running, 1) != 0) throw new InvalidOperationException("Output already running");

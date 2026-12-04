@@ -1,0 +1,27 @@
+{
+  "Name": "ChronoDance · 时光之舞",
+  "Version": "1.2.0",
+  "Author": "PixBuddy",
+  "Description": "24 个钟面以 48 根指针显示本地时间，支持 ClockClock24 原始十二组编舞与三种运动模式。",
+  "PixBuddyApiVersion": 1,
+  "CodePath": "index.html",
+  "Actions": [
+    {
+      "UUID": "com.pixbuddy.chronodance.display",
+      "Controllers": [
+        "SecondaryScreen"
+      ],
+      "Settings": {
+        "ActionGeometry": {
+          "width": 1920,
+          "height": 462
+        },
+        "motionMode": "Elegant",
+        "danceEveryMinutes": 1,
+        "choreography": "Auto",
+        "framesPerSecond": 5,
+        "playOnStart": false
+      }
+    }
+  ]
+}

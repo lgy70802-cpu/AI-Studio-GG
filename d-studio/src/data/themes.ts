@@ -63,6 +63,7 @@ export interface DeviceInfo {
   standby?: boolean;
   renderFps?: number;
   usbFps?: number;
+  pluginTargetFps?: number;
   hardwareBrightness?: boolean;
   hardwarePower?: boolean;
   id: string;

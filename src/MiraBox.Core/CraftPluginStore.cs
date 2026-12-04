@@ -12,6 +12,7 @@ public sealed record CraftPluginImport(CraftPluginEntry Entry, bool AlreadyImpor
 /// <summary>Imports a self-contained Woodland package. Importing never executes plugin code.</summary>
 public sealed class CraftPluginStore(string directory)
 {
+    public const string ChronoDanceId = "com.pixbuddy.chronodance";
     public const string WoodlandId = "com.mirabox.streamdock.woodlandclock";
     const int MaximumFiles = 2048;
     const long MaximumBytes = 256L * 1024 * 1024;
@@ -47,7 +48,7 @@ public sealed class CraftPluginStore(string directory)
     }
 
     public CraftPluginImport ImportWoodland(string selectedDirectory, DateTimeOffset importedAt) => Import(selectedDirectory, importedAt, true);
-    public CraftPluginImport Import(string selectedDirectory, DateTimeOffset importedAt, bool woodlandOnly = false)
+    public CraftPluginImport Import(string selectedDirectory, DateTimeOffset importedAt, bool woodlandOnly = false, bool allowChronoDanceUpgrade = false)
     {
         var source = ResolvePackage(selectedDirectory);
         if (source.Equals(root, StringComparison.OrdinalIgnoreCase) ||
@@ -91,24 +92,33 @@ public sealed class CraftPluginStore(string directory)
         var hash = Hash(source, files);
         Directory.CreateDirectory(root);
         using var importLock = new FileStream(Path.Combine(root, ".import.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        RecoverChronoDanceUpgradeCore();
         var entries = Entries.ToList();
         var existing = entries.FirstOrDefault(entry => entry.Id == pluginId);
+        var upgrade = false;
+        var versionText = Text(document, "Version");
         if (existing != null)
         {
-            if (existing.ContentHash != hash) throw new InvalidDataException("已导入同一插件的其他内容。本批不覆盖已有插件，请保留当前版本。");
             var managed = PackagePath(existing);
             if (!Directory.Exists(managed) || Hash(managed, PackageFiles(managed)) != existing.ContentHash)
                 throw new InvalidDataException("已导入插件的副本缺失或已变更，请先检查插件库。");
-            return new(existing, true);
+            if (existing.ContentHash == hash) return new(existing, true);
+            upgrade = native && existing.Format == "小屏宝" && pluginId == ChronoDanceId && existing.ActionId == actionId &&
+                Version.TryParse(existing.Version, out var current) && Version.TryParse(versionText, out var next) && next > current;
+            if (!upgrade) throw new InvalidDataException("已导入同一插件的其他内容，未覆盖已有插件。");
+            if (!allowChronoDanceUpgrade) throw new InvalidOperationException("请停止实体屏上的时光之舞并关闭预览，之后再安装新版。");
         }
-        var id = Guid.NewGuid().ToString("N");
-        var entry = new CraftPluginEntry(pluginId, Text(document, "Name"), Text(document, "Version"),
+        var id = existing?.PackageDirectory ?? Guid.NewGuid().ToString("N");
+        var entry = new CraftPluginEntry(pluginId, Text(document, "Name"), versionText,
             Text(document, "Author"), Text(document, "Description"), id, codePath, actionId, width, height,
             settings.TryGetProperty("hour12", out var hour12) && hour12.ValueKind == JsonValueKind.True, hash, files.Sum(file => new FileInfo(file).Length), files.Length, importedAt, settings.GetRawText(), native ? "小屏宝" : "Craft");
-        var staging = Path.Combine(root, ".import-" + id);
+        var transaction = Guid.NewGuid().ToString("N");
+        var staging = Path.Combine(root, ".import-" + transaction);
         var destination = PackagePath(entry);
-        var temporaryIndex = Path.Combine(root, ".index-" + id + ".tmp");
+        var temporaryIndex = Path.Combine(root, ".index-" + transaction + ".tmp");
         var committed = false;
+        var installed = false;
+        var backup = destination + ".upgrade-backup";
         try
         {
             Directory.CreateDirectory(staging);
@@ -120,8 +130,11 @@ public sealed class CraftPluginStore(string directory)
             }
             if (Hash(staging, PackageFiles(staging)) != hash) throw new IOException("复制期间插件内容发生变化，请重新导入。");
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            if (upgrade) Directory.Move(destination, backup);
             Directory.Move(staging, destination);
-            entries.Add(entry);
+            installed = true;
+            if (upgrade) entries[entries.FindIndex(x => x.Id == pluginId)] = entry;
+            else entries.Add(entry);
             using (var stream = new FileStream(temporaryIndex, FileMode.CreateNew, FileAccess.Write))
             { JsonSerializer.Serialize(stream, entries); stream.Flush(true); }
             File.Move(temporaryIndex, Index, true);
@@ -132,9 +145,45 @@ public sealed class CraftPluginStore(string directory)
         {
             // All cleanup paths are newly generated children of this store; never delete a selected source.
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
-            if (!committed && Directory.Exists(destination)) Directory.Delete(destination, true);
+            if (!committed && installed && Directory.Exists(destination)) Directory.Delete(destination, true);
+            if (!committed && upgrade && Directory.Exists(backup) && !Directory.Exists(destination)) Directory.Move(backup, destination);
+            if (committed && upgrade) TryDeleteUpgradeDirectory(backup);
             if (File.Exists(temporaryIndex)) File.Delete(temporaryIndex);
         }
+    }
+
+    public void RecoverChronoDanceUpgrade()
+    {
+        if (!Directory.Exists(root)) return;
+        using var importLock = new FileStream(Path.Combine(root, ".import.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        RecoverChronoDanceUpgradeCore();
+    }
+
+    void RecoverChronoDanceUpgradeCore()
+    {
+        var packages = Path.Combine(root, "Packages");
+        if (!Directory.Exists(packages) || !Directory.EnumerateDirectories(packages, "*.upgrade-backup").Any()) return;
+        var entry = Entries.FirstOrDefault(item => item.Id == ChronoDanceId);
+        if (entry == null) return;
+        var current = PackagePath(entry);
+        var backup = current + ".upgrade-backup";
+        if (!Directory.Exists(backup)) return;
+        if (Directory.Exists(current) && Hash(current, PackageFiles(current)) == entry.ContentHash)
+        {
+            TryDeleteUpgradeDirectory(backup);
+            return;
+        }
+        if (Hash(backup, PackageFiles(backup)) != entry.ContentHash)
+            throw new InvalidDataException("无法恢复时光之舞插件升级，请保留插件目录和配置。");
+        if (Directory.Exists(current)) Directory.Move(current, current + ".interrupted-" + Guid.NewGuid().ToString("N"));
+        Directory.Move(backup, current);
+    }
+
+    static void TryDeleteUpgradeDirectory(string directory)
+    {
+        try { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     static string ResolvePackage(string selected)

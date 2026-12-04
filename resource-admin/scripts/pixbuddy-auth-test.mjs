@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import JSZip from 'jszip';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { once } from 'node:events';
@@ -36,6 +37,7 @@ const server = spawn(process.execPath,['--import','tsx','server.ts'],{
     DOTENV_CONFIG_PATH:path.join(isolated,'empty.env'),
     D92_DB_PATH:path.join(isolated,'auth.db'),D92_STORAGE_ROOT:path.join(isolated,'storage'),
     VITE_HMR:'0',PIXBUDDY_COS_MODE:'disabled',PIXBUDDY_TEST_OTP_TRANSPORT:'1',
+    PIXBUDDY_UPDATE_MANIFEST:path.join(isolated,'update.json'),
     PIXBUDDY_VERIFICATION_SECRET:crypto.randomBytes(32).toString('hex'),
     PIXBUDDY_EMAIL_OTP_URL:otpUrl,PIXBUDDY_SMS_OTP_URL:otpUrl,
     PIXBUDDY_EMAIL_OTP_TOKEN:credential,PIXBUDDY_SMS_OTP_TOKEN:credential,
@@ -67,7 +69,7 @@ async function verify(account,purpose,channel,token) {
 }
 
 const a = 'release-auth@example.test', b = '+8613800000001', second = '+8613800000002';
-const password = 'Temporary test pass 1!', next = 'New temporary pass 2!';
+const password = 'abc123', next = 'def456';
 try {
   for (let attempt=0; ; attempt++) {
     try { if ((await fetch(base+'/api/health')).ok) break; } catch {}
@@ -87,6 +89,7 @@ try {
   await request('/api/client/v1/resources/tpl-nordic-clock/download',{body:{},status:401});
   const emailTicket = await verify(a,'register','email');
   await request('register',{body:{account:a,password,ticket:emailTicket,accepted:false},status:400});
+  await request('register',{body:{account:a,password:'abc12',ticket:emailTicket,accepted:true},status:400});
   const one = await request('register',{body:{account:a,password,ticket:emailTicket,accepted:true,device:'Laptop A'},status:201});
   const two = await request('register',{body:{account:b,password,ticket:await verify(b,'register','phone'),accepted:true},status:201});
   assert.notEqual(one.user.id,two.user.id);
@@ -104,6 +107,35 @@ try {
   assert.equal(one.user.usageExpiresAt - one.user.serverTime <= 2 * day, true);
   assert.equal(email.user.usageExpiresAt, one.user.usageExpiresAt);
   const {token: admin} = await request('/api/auth/login',{body:{password:adminPassword}});
+  const zip = new JSZip();
+  zip.file('manifest.json', JSON.stringify({ Name:'QA clock', Author:'QA', Version:'1.0.0', Description:'Clock fixture',
+    PixBuddyApiVersion:1, CodePath:'index.html', Actions:[{UUID:'com.pixbuddy.qa.clock', Controllers:['SecondaryScreen'],
+      Settings:{ActionGeometry:{width:1280,height:480}}}] }));
+  zip.file('index.html', '<!doctype html><title>Clock fixture</title>');
+  const plugin = await zip.generateAsync({type:'uint8array'});
+  const form = new FormData();
+  form.set('publishImmediately', 'true');
+  form.append('files', new Blob([plugin], {type:'application/zip'}), 'qa-clock.pixbuddyplugin');
+  const upload = await fetch(base + '/api/admin/uploads/direct',{method:'POST',headers:{Authorization:'Bearer ' + admin},body:form});
+  assert.equal(upload.status,200);
+  const uploaded = (await upload.json()).results[0];
+  assert.equal(uploaded.kind, 'plugin_capability', JSON.stringify(uploaded));
+  const publicPlugins = await request('/api/client/v1/pixbuddy/plugins');
+  assert(publicPlugins.items.some(item => item.id === uploaded.resourceId));
+  const pluginDownload = '/api/client/v1/resources/' + uploaded.resourceId + '/download';
+  await request(pluginDownload,{body:{},status:401});
+  const pluginMeta = await request(pluginDownload,{body:{},token:one.token});
+  assert.equal(pluginMeta.kind,'plugin_capability');
+  const pluginFile = pluginMeta.files.find(file => file.ext === '.pixbuddyplugin');
+  assert.equal(pluginFile.sha256,crypto.createHash('sha256').update(plugin).digest('hex'));
+  await request(pluginFile.url,{status:401});
+  const pluginAsset = await request(pluginFile.url,{token:one.token});
+  assert.deepEqual(new Uint8Array(await pluginAsset.arrayBuffer()),plugin);
+  await request('/api/client/v1/pixbuddy/update.json',{status:404});
+  const release = {version:'9.1.0',notes:'更新测试',url:'https://example.test/setup.exe',bytes:1024,sha256:'0'.repeat(64)};
+  await writeFile(path.join(isolated,'update.json'),JSON.stringify(release));
+  assert.deepEqual(await request('/api/client/v1/pixbuddy/update.json'),release);
+  console.log('PASS online Plugin upload, public listing, authenticated download and software update manifest');
   const adminOrders = '/api/admin/pixbuddy-redemptions/orders';
   const orders = [{ order:'1234567890123456789',model:'D69' },{ order:'2234567890123456789',model:'D92' }];
   const importBody = { rows: orders, codeUntil: Date.now() + day };

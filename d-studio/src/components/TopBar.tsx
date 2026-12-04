@@ -1,10 +1,12 @@
-import { desktopMode, controlWindow } from '../services/desktopBridge';
+import { useOnlineNotices } from './useOnlineNotices';
+import { checkUpdates, desktopMode, controlWindow, updateStatus } from '../services/desktopBridge';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Search,
   SlidersHorizontal,
   HelpCircle,
   Bell,
+  CircleArrowUp,
   ChevronDown,
   Monitor,
   Check,
@@ -46,9 +48,27 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenTrash,
   trashCount,
 }) => {
+  const [newVersion, setNewVersion] = useState<string>();
+  useEffect(() => {
+    if (!desktopMode) return;
+    let disposed = false;
+    async function refreshVersion() {
+      try {
+        const { source } = await updateStatus();
+        if (!source || disposed) return;
+        const result = await checkUpdates(source);
+        if (!disposed) setNewVersion(result.available?.Version);
+      } catch { /* Checks in settings can report errors on demand. */ }
+    }
+    void refreshVersion();
+    const timer = window.setInterval(refreshVersion, 30 * 60_000);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, []);
+
   const [deviceOpen, setDeviceOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const { notices, unread, markRead } = useOnlineNotices();
   const [helpOpen, setHelpOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -213,6 +233,11 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right Zone: Help, Notifications, Profile Avatar */}
       <div className="flex items-center gap-2.5 shrink-0">
+        {newVersion && <button type="button" title={`发现新版 ${newVersion}`} aria-label={`发现新版 ${newVersion}`}
+          onClick={() => { closeAll(); onSelectNav('settings'); }}
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-[#DDD4FF] bg-[#F0EBFF] text-[#5E45F8] hover:bg-[#E5DCFF]">
+          <CircleArrowUp className="h-4 w-4" />
+        </button>}
         {/* Help Button */}
         <div className="relative">
           <button
@@ -222,19 +247,16 @@ export const TopBar: React.FC<TopBarProps> = ({
               closeAll();
               setHelpOpen(next);
             }}
-            aria-label="使用帮助"
+            aria-label="扫码入群"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-[#ECEAF6] bg-white text-[#56526B] transition-colors hover:border-[#C8BDFC] hover:text-[#5E45F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5E45F8]"
           >
             <HelpCircle className="h-4 w-4" />
           </button>
           {helpOpen && (
             <div className="absolute right-0 top-full mt-2 w-72 rounded-2xl border border-[#ECEAF6] bg-white p-4 shadow-[0_18px_40px_rgba(25,15,75,0.12)]">
-              <div className="text-[13px] font-bold text-[#1A172B]">快捷操作提示</div>
-              <ul className="mt-2.5 space-y-2 text-[12px] text-[#6B6880]">
-                <li>· 单击任意壁纸或主题卡片即可实时推送到 {activeDevice.name}</li>
-                <li>· 悬停卡片可快速加入「轮播队列」或「收藏」</li>
-                <li>· 在「创作中心」可自定义时钟样式与背景构图</li>
-              </ul>
+              <div className="text-center text-sm font-bold text-[#1A172B]">扫码入群</div>
+              <img src="./pixbuddy-community-qr.png" alt="PixBuddy 微信交流群二维码" width={244} height={242}
+                className="mx-auto mt-3 max-w-full rounded-lg p-2" />
             </div>
           )}
         </div>
@@ -247,17 +269,27 @@ export const TopBar: React.FC<TopBarProps> = ({
               const next = !notifOpen;
               closeAll();
               setNotifOpen(next);
+              if (next) markRead();
             }}
-            aria-label="设备同步记录"
+            aria-label="在线资源更新和设备动态"
             className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[#ECEAF6] bg-white text-[#56526B] transition-colors hover:border-[#C8BDFC] hover:text-[#5E45F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5E45F8]"
           >
             <Bell className="h-4 w-4" />
-            {recentLogs.length > 0 && (
+            {unread && (
               <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
             )}
           </button>
           {notifOpen && (
             <div className="absolute right-0 top-full mt-2 w-80 rounded-2xl border border-[#ECEAF6] bg-white p-3.5 shadow-[0_18px_40px_rgba(25,15,75,0.12)]">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[13px] font-bold text-[#1A172B]">在线资源更新</span>
+                <button type="button" className="text-xs text-[#5E45F8]" onClick={() => { closeAll(); onSelectNav('online'); }}>查看资源</button>
+              </div>
+              {notices.length ? <ul className="mb-3 max-h-36 space-y-1 overflow-y-auto text-xs text-[#4A4660]">
+                {notices.map(item => <li key={item.id} className="rounded-lg bg-[#F7F6FC] px-3 py-2 break-words">
+                  {item.updated ? '更新' : '新增'}{item.type} · {item.name}
+                </li>)}
+              </ul> : <p className="mb-3 text-xs text-[#6B6880]">暂无资源更新提醒</p>}
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[13px] font-bold text-[#1A172B]">推送与设备动态</span>
                 <span className="text-[11px] text-[#9A96AE]">{recentLogs.length} 条记录</span>

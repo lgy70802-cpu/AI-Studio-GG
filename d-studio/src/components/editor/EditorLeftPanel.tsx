@@ -1,3 +1,4 @@
+import { EditorColorInput } from './EditorColorInput';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -2138,11 +2139,10 @@ export const EditorLeftPanel: React.FC<EditorLeftPanelProps> = ({
                 纯色与渐变快捷
               </div>
               <div className="flex items-center gap-2">
-                <input
-                  type="color"
+                <EditorColorInput
                   value={project.bg.color || '#141026'}
-                  onChange={(e) =>
-                    onMutateBg((b) => ({ ...b, kind: 'color', color: e.target.value, hide: false }))
+                  onChange={(color) =>
+                    onMutateBg((b) => ({ ...b, kind: 'color', color: color, hide: false }))
                   }
                   aria-label="纯色背景选择器"
                   className="h-8 w-10 cursor-pointer rounded-lg border border-[#E6E4F2]"

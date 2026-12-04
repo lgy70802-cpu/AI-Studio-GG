@@ -13,7 +13,7 @@ const accessLifetime = 20 * 60_000;
 type UserRow = { id: string; email: string; display_name: string; status: string; password_hash: string; password_salt: string };
 type Session = { id: string; user_id: string; refresh_until: number };
 const validPassword = (value: unknown): value is string =>
-  typeof value === 'string' && value.length >= 10 && value.length <= 128;
+  typeof value === 'string' && value.length >= 6 && value.length <= 128;
 const ownerFor = (req: Request) => identifyPixBuddyUser(req);
 
 function lookup(account: string) {
@@ -139,7 +139,7 @@ pixbuddyAccountRouter.post('/register', (req,res) => {
   const { terms, privacy } = agreementUrls();
   if (!terms || !privacy) return res.status(503).json({error:'注册暂不可用，协议地址尚未配置。'});
   if (!account || !validPassword(password) || accepted !== true)
-    return res.status(400).json({error:'请设置 10 至 128 位密码并同意协议。'});
+    return res.status(400).json({error:'请设置 6 至 128 位密码并同意协议。'});
   const result = runTransaction(() => {
     if (lookup(account.value) || !consumeTicket(account.value,'register','',ticket)) return null;
     const id = crypto.randomUUID();
@@ -157,7 +157,7 @@ pixbuddyAccountRouter.post('/register', (req,res) => {
 pixbuddyAccountRouter.post('/password/reset', (req,res) => {
   const account = normalizeAccount(req.body?.account);
   const { password, ticket } = req.body ?? {};
-  if (!account || !validPassword(password)) return res.status(400).json({error:'请设置 10 至 128 位密码。'});
+  if (!account || !validPassword(password)) return res.status(400).json({error:'请设置 6 至 128 位密码。'});
   const changed = runTransaction(() => {
     const row = lookup(account.value);
     if (row?.status !== 'active' || !consumeTicket(account.value,'reset','',ticket)) return false;
@@ -193,7 +193,7 @@ pixbuddyAccountRouter.post('/password/change', (req,res) => {
   if (!user) return res.status(401).json({error:'请先登录。'});
   const { currentPassword, password } = req.body ?? {};
   if (typeof currentPassword !== 'string' || currentPassword.length > 128 || !validPassword(password))
-    return res.status(400).json({error:'请填写原密码和 10 至 128 位新密码。'});
+    return res.status(400).json({error:'请填写原密码和 6 至 128 位新密码。'});
   if (!authLimit('change-password',user.id,10,60_000)) return res.status(429).json({error:'请求过多。'});
   const row = db.prepare('SELECT * FROM pixbuddy_users WHERE id=?').get(user.id) as UserRow;
   if (!verifyPassword(currentPassword,row.password_hash,row.password_salt))
@@ -239,8 +239,8 @@ pixbuddyAdminUsersRouter.post('/', requireRole(['super_admin']), (req, res) => {
   const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
   const password = req.body?.password;
   if (normalizeAccount(email)?.kind !== 'email' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !displayName || displayName.length > 80 ||
-      typeof password !== 'string' || password.length < 10 || password.length > 128) {
-    res.status(400).json({ error: '请填写有效邮箱、昵称和 10 至 128 位初始密码。' });
+      !validPassword(password)) {
+    res.status(400).json({ error: '请填写有效邮箱、昵称和 6 至 128 位初始密码。' });
     return;
   }
   const id = crypto.randomUUID();

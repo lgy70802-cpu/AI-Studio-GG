@@ -18,6 +18,7 @@ import {
   ThemeItem,
 } from '../data/themes';
 import { PlaybackArtwork } from './PlaybackArtwork';
+import { PlaybackCover } from './PlaybackCover';
 import { PomodoroRuntimeState } from './PluginWidgets';
 import { PortraitPosterCard } from './PortraitPosterCard';
 import { LandscapePosterCard } from './LandscapePosterCard';
@@ -27,6 +28,9 @@ interface HomeDashboardProps {
   themes: ThemeItem[];
   activeTheme: ThemeItem;
   previewSource?: ThemeItem;
+  previewsVisible: boolean;
+  cover?: string;
+  coverKey: string;
   activeDevice: DeviceInfo;
   isPlaying: boolean;
   overlayPlugins?: PluginItem[];
@@ -49,6 +53,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   recentItems,
   activeTheme,
   previewSource,
+  previewsVisible,
+  cover,
+  coverKey,
   activeDevice,
   isPlaying,
   overlayPlugins,
@@ -163,7 +170,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             isPortrait ? 'w-[216px] sm:w-[236px] max-w-full' : ''
           }`}
         >
-          <PlaybackArtwork
+          {previewsVisible ? <PlaybackArtwork
             theme={activeTheme}
             source={previewSource}
             device={activeDevice}
@@ -174,7 +181,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             portrait={isPortrait}
             overlayPlugins={overlayPlugins}
             pomodoroState={pomodoroState}
-          />
+          /> : <PlaybackCover key={coverKey} cover={cover} snapshot={activeDevice.preview} title={activeTheme.displayName} />}
         </div>
       </div>
 
@@ -183,6 +190,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="flex items-center gap-2.5 font-mono-tabular">
           <span>{activeTheme.category === '动态时钟' ? '时钟' : activeTheme.category}</span>
           {isPlaying && activeDevice.renderFps != null && activeDevice.renderFps > 0 && <span>合成 {activeDevice.renderFps.toFixed(1)} FPS</span>}
+          {isPlaying && activeDevice.pluginTargetFps != null && <span title="按设备输出负载自动调整">插件目标 {activeDevice.pluginTargetFps} FPS</span>}
           {isPlaying && activeDevice.usbFps != null && activeDevice.usbFps > 0 && <span title="USB 写入的不同画面帧率">USB {activeDevice.usbFps.toFixed(1)} FPS</span>}
           {activeDevice.videoDuration != null && <span className="font-mono-tabular">
             {Math.floor(activeDevice.videoPosition ?? 0)} / {Math.round(activeDevice.videoDuration)}s · {(activeDevice.videoFps ?? 0).toFixed(1)} FPS{activeDevice.videoTargetFps != null && ` / 目标 ${activeDevice.videoTargetFps}`}
@@ -270,6 +278,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               key={item.id}
               item={item}
               activeDevice={activeDevice}
+              staticPreview={!previewsVisible}
               isCurrent={item.id === activeTheme.id}
               onApply={onApplyTheme}
               onToggleFavorite={onToggleFavorite}
@@ -284,6 +293,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               key={item.id}
               item={item}
               activeDevice={activeDevice}
+              staticPreview={!previewsVisible}
               isCurrent={item.id === activeTheme.id}
               onApply={onApplyTheme}
               onToggleFavorite={onToggleFavorite}
@@ -318,6 +328,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               key={item.id}
               item={item}
               activeDevice={activeDevice}
+              staticPreview={!previewsVisible}
               isCurrent={item.id === activeTheme.id}
               onApply={onApplyTheme}
               onToggleFavorite={onToggleFavorite}
@@ -333,6 +344,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               key={item.id}
               item={item}
               activeDevice={activeDevice}
+              staticPreview={!previewsVisible}
               isCurrent={item.id === activeTheme.id}
               onApply={onApplyTheme}
               onToggleFavorite={onToggleFavorite}

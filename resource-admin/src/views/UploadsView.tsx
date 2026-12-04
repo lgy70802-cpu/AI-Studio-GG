@@ -237,7 +237,7 @@ export const UploadsView: React.FC = () => {
         >
           <UploadCloud className="w-8 h-8 text-blue-600 mx-auto mb-2.5" />
           <div className="text-sm font-medium text-slate-900">
-            拖拽单文件、多文件（最多 120 个）或主题包到此处
+            拖拽素材、主题包或 .pixbuddyplugin 插件包到此处（最多 120 个）
           </div>
           <p className="text-xs text-slate-500 mt-1">
             服务端自动执行魔数验证、脚本拦截、宽高分辨率提取、横竖屏识别与缩略图生成

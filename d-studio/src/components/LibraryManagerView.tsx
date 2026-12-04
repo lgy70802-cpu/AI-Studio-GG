@@ -1,6 +1,7 @@
 import { matchesDeviceSize } from '../utils/deviceContent';
 import { importVideo, isLocalVideo } from '../services/desktopBridge';
-import React, { useMemo, useRef, useState, useEffect } from 'react';
+import React, { useContext, useMemo, useRef, useState, useEffect } from 'react';
+import { PreviewVisibility } from './PreviewVisibility';
 import {
   CalendarPlus,
   Check,
@@ -302,9 +303,23 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const hasFilters =
     sourceFilter !== 'all' || categoryFilter !== '全部' || onlyFavs || Boolean(searchQuery.trim());
 
+  const previewsVisible = useContext(PreviewVisibility);
+  const previewVideo = useRef<HTMLVideoElement>(null);
+  const suspendedVideo = useRef<HTMLVideoElement | null>(null);
   const livePreviewItem = previewItem
     ? themes.find((t) => t.id === previewItem.id) ?? previewItem
     : null;
+
+  useEffect(() => {
+    const video = previewVideo.current;
+    if (previewsVisible) {
+      if (video && suspendedVideo.current === video) void video.play().catch(() => {});
+      suspendedVideo.current = null;
+    } else if (video && !video.paused) {
+      suspendedVideo.current = video;
+      video.pause();
+    }
+  }, [previewsVisible, livePreviewItem?.videoUrl]);
 
   return (
     <div
@@ -832,7 +847,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                 }`}
               >
                 {livePreviewItem.videoUrl ? (
-                  <video src={livePreviewItem.videoUrl} controls autoPlay muted playsInline loop
+                  <video ref={previewVideo} src={livePreviewItem.videoUrl} controls autoPlay={previewsVisible} muted playsInline loop
                     onError={() => onNotify('此视频无法在本机预览，请检查文件格式与编码。')}
                     className="h-full w-full bg-black object-contain" aria-label="视频预览" />
                 ) : (

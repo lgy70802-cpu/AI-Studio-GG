@@ -1,3 +1,4 @@
+import { EditorColorInput } from './EditorColorInput';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlignCenterHorizontal,
@@ -407,12 +408,11 @@ const ShadowControls: React.FC<ShadowControlsProps> = ({
     {shadow && (
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <input
-              type="color"
+          <div className="flex flex-wrap items-center gap-1.5">
+            <EditorColorInput
               value={shadow.color || '#000000'}
               aria-label="投影颜色"
-              onChange={(e) => onChange({ ...shadow, color: e.target.value })}
+              onChange={(color) => onChange({ ...shadow, color })}
               className="h-6 w-8 cursor-pointer rounded border border-[#E6E4F2]"
             />
             <span className="font-mono-tabular text-[10.5px] text-[#6B6880]">
@@ -1252,10 +1252,9 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
 
               {project.bg.kind === 'color' && (
                 <div className="flex items-center gap-2">
-                  <input
-                    type="color"
+                  <EditorColorInput
                     value={project.bg.color || '#141026'}
-                    onChange={(e) => onMutateBg((b) => ({ ...b, color: e.target.value }))}
+                    onChange={(color) => onMutateBg((b) => ({ ...b, color }))}
                     className="h-8 w-12 cursor-pointer rounded-lg border border-[#E6E4F2]"
                   />
                   <span className="font-mono-tabular text-[#6B6880]">
@@ -1269,19 +1268,17 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                   <div className="flex items-center gap-3">
                     <label className="flex items-center gap-1.5 text-[11px] text-[#6B6880]">
                       起点
-                      <input
-                        type="color"
+                      <EditorColorInput
                         value={project.bg.g1 || '#180942'}
-                        onChange={(e) => onMutateBg((b) => ({ ...b, g1: e.target.value }))}
+                        onChange={(color) => onMutateBg((b) => ({ ...b, g1: color }))}
                         className="h-7 w-9 cursor-pointer rounded-lg border border-[#E6E4F2]"
                       />
                     </label>
                     <label className="flex items-center gap-1.5 text-[11px] text-[#6B6880]">
                       终点
-                      <input
-                        type="color"
+                      <EditorColorInput
                         value={project.bg.g2 || '#5E45F8'}
-                        onChange={(e) => onMutateBg((b) => ({ ...b, g2: e.target.value }))}
+                        onChange={(color) => onMutateBg((b) => ({ ...b, g2: color }))}
                         className="h-7 w-9 cursor-pointer rounded-lg border border-[#E6E4F2]"
                       />
                     </label>
@@ -1587,11 +1584,10 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <input
-                      type="color"
+                    <EditorColorInput
                       value={batchHex}
                       aria-label="批量统一修改颜色"
-                      onChange={(e) => onBatchColor?.(e.target.value)}
+                      onChange={(color) => onBatchColor?.(color)}
                       className="h-6 w-8 cursor-pointer rounded-md border border-[#E6E4F2]"
                     />
                     {QUICK_COLORS.map((c) => (
@@ -1976,12 +1972,11 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                               <span className="font-mono-tabular text-[10.5px] text-[#6B6880]">
                                 {(clk.accent || '#ff6a4d').toUpperCase()}
                               </span>
-                              <input
-                                type="color"
+                              <EditorColorInput
                                 value={clk.accent || '#ff6a4d'}
                                 aria-label="模拟时钟点缀色"
-                                onChange={(e) =>
-                                  onMutateSelected((el) => ({ ...el, accent: e.target.value } as EditorElement))
+                                onChange={(color) =>
+                                  onMutateSelected((el) => ({ ...el, accent: color } as EditorElement))
                                 }
                                 className="h-6 w-8 cursor-pointer rounded border border-[#E6E4F2]"
                               />
@@ -2790,14 +2785,13 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                                 <span className="font-mono-tabular text-[10.5px] text-[#4D34E6]">
                                   {(shapeEl.color2 || '#38BDF8').toUpperCase()}
                                 </span>
-                                <input
-                                  type="color"
+                                <EditorColorInput
                                   value={shapeEl.color2 || '#38BDF8'}
                                   aria-label="形状渐变终点色"
-                                  onChange={(e) =>
+                                  onChange={(color) =>
                                     onMutateSelected((el) => ({
                                       ...el,
-                                      color2: e.target.value,
+                                      color2: color,
                                     } as EditorElement))
                                   }
                                   className="h-6 w-8 cursor-pointer rounded border border-[#D9D2FF]"
@@ -2874,13 +2868,12 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                               <span className="font-mono-tabular text-[11px] text-[#6B6880]">
                                 {shapeEl.strokeColor || '#ffffff'}
                               </span>
-                              <input
-                                type="color"
+                              <EditorColorInput
                                 value={shapeEl.strokeColor || '#ffffff'}
-                                onChange={(e) =>
+                                onChange={(color) =>
                                   onMutateSelected((el) => ({
                                     ...el,
-                                    strokeColor: e.target.value,
+                                    strokeColor: color,
                                   } as EditorElement))
                                 }
                                 className="h-6 w-8 cursor-pointer rounded-md border border-[#E6E4F2]"
@@ -3214,11 +3207,10 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] text-[#56526B]">主题色</span>
-                      <input
-                        type="color"
+                      <EditorColorInput
                         value={(single as WidgetElement).accentColor}
-                        onChange={(e) =>
-                          onMutateSelected((el) => ({ ...el, accentColor: e.target.value } as EditorElement))
+                        onChange={(color) =>
+                          onMutateSelected((el) => ({ ...el, accentColor: color } as EditorElement))
                         }
                         className="h-7 w-10 cursor-pointer rounded-lg border border-[#E6E4F2]"
                       />
@@ -3378,11 +3370,10 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] text-[#56526B]">强调色</span>
-                      <input
-                        type="color"
+                      <EditorColorInput
                         value={(single as PluginElement).accentColor}
-                        onChange={(e) =>
-                          onMutateSelected((el) => ({ ...el, accentColor: e.target.value } as EditorElement))
+                        onChange={(color) =>
+                          onMutateSelected((el) => ({ ...el, accentColor: color } as EditorElement))
                         }
                         className="h-7 w-10 cursor-pointer rounded-lg border border-[#E6E4F2]"
                       />
@@ -3474,7 +3465,7 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
 
                         <InlineSlider
                           label="字间距"
-                          min={-5}
+                          min={-50}
                           max={60}
                           value={single.ls ?? 0}
                           displayValue={`${single.ls ?? 0}%`}
@@ -3513,13 +3504,12 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                         <div className="flex items-center justify-between">
                           <label className="flex items-center gap-1.5 text-[11px] font-medium text-[#4D34E6]">
                             渐变起点
-                            <input
-                              type="color"
+                            <EditorColorInput
                               value={(single as TextElement).g1 || '#A78BFA'}
-                              onChange={(e) =>
+                              onChange={(color) =>
                                 onMutateSelected((el) => ({
                                   ...el,
-                                  g1: e.target.value,
+                                  g1: color,
                                 } as EditorElement))
                               }
                               className="h-6 w-8 cursor-pointer rounded border border-[#D9D2FF]"
@@ -3527,13 +3517,12 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                           </label>
                           <label className="flex items-center gap-1.5 text-[11px] font-medium text-[#4D34E6]">
                             渐变终点
-                            <input
-                              type="color"
+                            <EditorColorInput
                               value={(single as TextElement).g2 || '#5E45F8'}
-                              onChange={(e) =>
+                              onChange={(color) =>
                                 onMutateSelected((el) => ({
                                   ...el,
-                                  g2: e.target.value,
+                                  g2: color,
                                 } as EditorElement))
                               }
                               className="h-6 w-8 cursor-pointer rounded border border-[#D9D2FF]"
@@ -3596,11 +3585,10 @@ export const EditorInspector: React.FC<EditorInspectorProps> = ({
                       <span>主颜色</span>
                       <span className="font-mono-tabular">{single.color}</span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="color"
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <EditorColorInput
                         value={single.color}
-                        onChange={(e) => onMutateSelected((el) => ({ ...el, color: e.target.value }))}
+                        onChange={(color) => onMutateSelected((el) => ({ ...el, color }))}
                         className="h-6 w-8 cursor-pointer rounded-md border border-[#E6E4F2]"
                       />
                       {QUICK_COLORS.map((c) => (

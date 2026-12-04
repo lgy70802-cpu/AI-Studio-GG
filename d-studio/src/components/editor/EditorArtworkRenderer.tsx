@@ -10,7 +10,8 @@ import {
   SplitCalendarClock,
   SplitSlateClock,
 } from '../widgets/ClockStylePresets';
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
+import { PreviewVisibility } from '../PreviewVisibility';
 import {
   AlertTriangle,
   BarChart3,
@@ -2014,7 +2015,7 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
   project,
   layoutIndex = 0,
   liveTick = true,
-  playMotion = true,
+  playMotion: motionEnabled = true,
   interactive = false,
   locks = {},
   editingTextId = null,
@@ -2023,9 +2024,12 @@ export const EditorArtworkRenderer: React.FC<EditorArtworkRendererProps> = ({
   onDoubleClickElement,
   onChangeEditingText,
   onFinishEditingText,
-  paused = false,
+  paused: playbackPaused = false,
   lazyImages = false,
 }) => {
+  const previewsVisible = useContext(PreviewVisibility);
+  const paused = playbackPaused || !previewsVisible;
+  const playMotion = motionEnabled && previewsVisible;
   useCustomFonts();
   const [now, setNow] = useState(() => new Date());
   const [tickPhase, setTickPhase] = useState(1);

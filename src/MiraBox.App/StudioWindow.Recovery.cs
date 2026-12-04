@@ -25,7 +25,11 @@ public sealed partial class StudioWindow
             foreach (var serial in saved.Keys.ToArray()) { InvalidatePlaylistWork(serial); await Stop(serial); }
             Save(); SaveSchedules();
         }
-        else { retryOutput.Clear(); connectedSerials.Clear(); }
+        else
+        {
+            retryOutput.Clear(); connectedSerials.Clear();
+            foreach (var timeline in chronoTimelines.Values) timeline.Resync();
+        }
         Log(new { at = DateTimeOffset.Now, action = suspend ? "system-suspend" : "system-resume" });
     }
     void FailedRestore(string serial)

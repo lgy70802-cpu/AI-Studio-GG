@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,7 +16,119 @@ public sealed partial class StudioWindow
 {
     readonly Grid pluginHost = new() { Width = 1, Height = 1, IsHitTestVisible = false };
     readonly Dictionary<string, WoodlandRuntime> pluginOutputs = new();
+    readonly Dictionary<string, PluginOutputSession> pluginOutputSessions = new();
+    readonly Dictionary<(string Serial, string Settings), ChronoDanceHostTimeline> chronoTimelines = new();
+    WoodlandRuntime? chronoPreviewRuntime;
     Window? pluginPreviewWindow;
+
+    ChronoDanceHostTimeline ChronoTimeline(string? serial, JsonObject settings)
+    {
+        var signature = JsonSerializer.Serialize(new { mode = settings["motionMode"], frequency = settings["danceEveryMinutes"],
+            piece = settings["choreography"], playOnStart = settings["playOnStart"] });
+        var key = (serial ?? "", signature);
+        if (!chronoTimelines.TryGetValue(key, out var timeline)) chronoTimelines[key] = timeline = new();
+        return timeline;
+    }
+
+    bool CanUpgradeChronoDance() => chronoPreviewRuntime == null &&
+        !pluginOutputs.Values.Any(runtime => runtime.PluginId == CraftPluginStore.ChronoDanceId);
+
+    async Task<object?> ChronoDanceDebug(string command, JsonElement request)
+    {
+        var serial = request.GetProperty("serial").GetString()!;
+        var device = pluginOutputs.GetValueOrDefault(serial);
+        if (device?.Timeline == null) return null;
+        if (command == "debug-chrono-control")
+        {
+            device.Timeline.Command(request.GetProperty("action").GetString()!);
+            return true;
+        }
+        var preview = chronoPreviewRuntime;
+        var sameTimeline = ReferenceEquals(preview?.Timeline, device.Timeline);
+        var at = ChronoDanceHostTimeline.ReadClock().At;
+        var rawOutput = await device.ReadChronoDancePoseForTest(at);
+        var rawPreview = sameTimeline ? await preview!.ReadChronoDancePoseForTest(at) : "null";
+        return new { at, sameTimeline, outputError = device.Error, previewError = preview?.Error,
+            output = JsonSerializer.Deserialize<JsonElement>(rawOutput),
+            preview = JsonSerializer.Deserialize<JsonElement>(rawPreview),
+            image = device.Frame is { } frame ? EncodePreview(frame) : null };
+    }
+
+    sealed class PluginOutputSession(D92StaticOutput output)
+    {
+        public readonly PluginFrameRateController Rate = new();
+        public readonly Guid Submission = output.SubmissionId;
+        public long Started = Stopwatch.GetTimestamp(), LastPreview, Offered, Writes, FreshWrites;
+        public int Encoded;
+        public double EncodeMs, BrowserJpegMs, BrowserDrawMs, DecodeMs, IntervalMs, RenderFps, UsbFps;
+        public int Intervals;
+    }
+
+    void StartPluginFrames(SavedDevice device, WoodlandRuntime plugin, D92StaticOutput output, int rotation)
+    {
+        var session = new PluginOutputSession(output);
+        pluginOutputSessions[device.Serial] = session;
+        plugin.FrameChanged += () =>
+        {
+            if (plugin.Error is { } error) themeErrors[device.Serial] = error;
+        };
+        plugin.ConsumeOutputFrame = async frame =>
+        {
+            if (output.DisplayStandby) return;
+            try
+            {
+                var now = Stopwatch.GetTimestamp();
+                var jpeg = await Task.Run(() => D92StaticImage.EncodePlugin(rotation, frame, device.Model));
+                if (!pluginOutputSessions.TryGetValue(device.Serial, out var current) || !ReferenceEquals(current, session) ||
+                    output.DisplayStandby || !output.RefreshStill(session.Submission, jpeg)) return;
+                session.EncodeMs += Stopwatch.GetElapsedTime(now).TotalMilliseconds;
+                session.Encoded++;
+                var timing = plugin.ChronoDanceTiming;
+                session.BrowserJpegMs += timing.JpegMs;
+                session.BrowserDrawMs += timing.DrawMs;
+                session.DecodeMs += timing.DecodeMs;
+                if (timing.IntervalMs > 0) { session.IntervalMs += timing.IntervalMs; session.Intervals++; }
+                themeErrors.Remove(device.Serial);
+                if (HomePreviewActive && device.Serial == selected && Stopwatch.GetElapsedTime(session.LastPreview).TotalMilliseconds >= 250)
+                {
+                    themePreviews[device.Serial] = EncodePreview(FitPlugin(frame, device));
+                    session.LastPreview = now;
+                }
+                var elapsed = Stopwatch.GetElapsedTime(session.Started).TotalSeconds;
+                if (elapsed < 2) return;
+
+                var writes = output.Frames;
+                var fresh = output.DistinctLiveFrames;
+                var offered = plugin.OfferedFrames;
+                var offeredFps = (offered - session.Offered) / elapsed;
+                var writeFps = (writes - session.Writes) / elapsed;
+                var encodeMs = session.EncodeMs / session.Encoded;
+                session.RenderFps = session.Encoded / elapsed;
+                session.UsbFps = (fresh - session.FreshWrites) / elapsed;
+                var rate = session.Rate.Observe(now / (double)Stopwatch.Frequency, offeredFps, session.RenderFps,
+                    writeFps, encodeMs, output.LastWriteMilliseconds);
+                plugin.EffectiveFps = output.PluginEffectiveFps = rate;
+                Log(new { at = DateTimeOffset.Now, serial = device.Serial, model = device.Model, @event = "plugin-performance",
+                    targetFps = D92StaticOutput.MaxLiveFps, effectiveFps = rate, offeredFps, renderFps = session.RenderFps,
+                    usbFps = writeFps, distinctUsbFps = session.UsbFps, encodeMs, usbWriteMs = output.LastWriteMilliseconds,
+                    maxFreshFrameGapMs = output.TakeMaximumLiveFrameGapMs(), connections = output.Connections,
+                    requestedPluginFps = timing.RequestedFps, browserJpegMs = session.BrowserJpegMs / session.Encoded,
+                    browserDrawMs = session.BrowserDrawMs / session.Encoded, hostDecodeMs = session.DecodeMs / session.Encoded,
+                    hostInputIntervalMs = session.Intervals > 0 ? session.IntervalMs / session.Intervals : 0 });
+                session.Started = Stopwatch.GetTimestamp();
+                session.Offered = offered;
+                session.Writes = writes;
+                session.FreshWrites = fresh;
+                session.EncodeMs = session.Encoded = 0;
+                session.BrowserJpegMs = session.BrowserDrawMs = session.DecodeMs = session.IntervalMs = session.Intervals = 0;
+            }
+            catch (Exception ex)
+            {
+                if (pluginOutputSessions.TryGetValue(device.Serial, out var current) && ReferenceEquals(current, session))
+                    themeErrors[device.Serial] = ex.Message;
+            }
+        };
+    }
     CraftPluginStore CraftStore => new(Path.Combine(dataRoot, "Plugins"));
     const string PluginPrefix = "craft-plugin:";
 
@@ -47,16 +160,21 @@ public sealed partial class StudioWindow
         return settings;
     }
 
-    WoodlandRuntime OpenPlugin(Panel panel, CraftPluginEntry entry, SavedDevice? device, JsonObject? previewSettings = null)
+    WoodlandRuntime OpenPlugin(Panel panel, CraftPluginEntry entry, SavedDevice? device, JsonObject? previewSettings = null, bool output = false, bool shareTimeline = false)
     {
         var width = device?.Model == "D69" ? 1280 : 1920;
         var height = device?.Model == "D69" ? 480 : 462;
         if (device?.Portrait == true) (width, height) = (height, width);
         // Woodland's artwork is designed for a fixed ratio. Fit the result to the target separately.
         if (entry.Id == CraftPluginStore.WoodlandId) (width, height) = (entry.Width, entry.Height);
+        var configuration = previewSettings ?? PluginSettings(entry);
+        var timeline = entry.Id == CraftPluginStore.ChronoDanceId && (output || shareTimeline) &&
+            Version.TryParse(entry.Version, out var version) && version >= new Version(1, 1, 0)
+            ? ChronoTimeline(device?.Serial, configuration) : null;
         return new WoodlandRuntime(panel, entry, CraftStore.PackagePath(entry),
             Path.Combine(dataRoot, "PluginFrames", entry.PackageDirectory, "unused.image"), width, height,
-            entry.Hour12, cacheFrames: false, configuredSettings: previewSettings ?? PluginSettings(entry));
+            entry.Hour12, cacheFrames: false, configuredSettings: configuration,
+            targetFps: output ? D92StaticOutput.MaxLiveFps : 10, timeline: timeline);
     }
 
     static BitmapSource FitPlugin(BitmapSource frame, SavedDevice? device)
@@ -64,6 +182,7 @@ public sealed partial class StudioWindow
         int width = device?.Model == "D69" ? 1280 : 1920;
         int height = device?.Model == "D69" ? 480 : 462;
         if (device?.Portrait == true) (width, height) = (height, width);
+        if (frame.PixelWidth == width && frame.PixelHeight == height) return frame;
         var scale = Math.Min((double)width / frame.PixelWidth, (double)height / frame.PixelHeight);
         var imageWidth = frame.PixelWidth * scale;
         var imageHeight = frame.PixelHeight * scale;
@@ -84,17 +203,48 @@ public sealed partial class StudioWindow
         pluginPreviewWindow?.Close();
         var panel = new Grid { Background = Brushes.Black };
         var image = new Image { Stretch = Stretch.Uniform };
-        var runtime = OpenPlugin(panel, entry, device, previewSettings);
+        var runtime = OpenPlugin(panel, entry, device, previewSettings, shareTimeline: true);
         panel.Children.Add(image);
         var dialog = new Window { Owner = this, Title = entry.Name + " · 实时预览",
             Width = device?.Portrait == true ? 350 : 900, Height = device?.Portrait == true ? 650 : 320,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
+        if (runtime.PluginId == CraftPluginStore.ChronoDanceId) chronoPreviewRuntime = runtime;
+        if (runtime.Timeline is { } timeline)
+        {
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+            var play = new Button { Content = "播放一次", Margin = new Thickness(6), Padding = new Thickness(10, 4, 10, 4) };
+            var pause = new Button { Content = timeline.Paused ? "恢复" : "暂停", Margin = new Thickness(6), Padding = new Thickness(10, 4, 10, 4) };
+            play.Click += (_, _) => { timeline.Command("play"); pause.Content = "暂停"; };
+            pause.Click += (_, _) => { timeline.Command(timeline.Paused ? "resume" : "pause"); pause.Content = timeline.Paused ? "恢复" : "暂停"; };
+            buttons.Children.Add(play); buttons.Children.Add(pause);
+            var layout = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            layout.Children.Add(buttons);
+            dialog.Content = null;
+            layout.Children.Add(panel);
+            dialog.Content = layout;
+        }
         runtime.FrameChanged += () =>
         {
             dialog.Title = entry.Name + " · " + (runtime.Error ?? "实时预览");
             if (runtime.Frame is { } frame) image.Source = FitPlugin(frame, device);
         };
-        dialog.Closed += (_, _) => { pluginPreviewWindow = null; runtime.Dispose(); };
+        void UpdatePreviewVisibility() => _ = runtime.SetPreviewVisibility(MainWindowVisible &&
+            dialog.IsVisible && dialog.WindowState != WindowState.Minimized);
+        void OnOwnerStateChanged(object? sender, EventArgs e) => UpdatePreviewVisibility();
+        void OnOwnerVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdatePreviewVisibility();
+        StateChanged += OnOwnerStateChanged;
+        IsVisibleChanged += OnOwnerVisibilityChanged;
+        dialog.StateChanged += (_, _) => UpdatePreviewVisibility();
+        dialog.IsVisibleChanged += (_, _) => UpdatePreviewVisibility();
+        dialog.Closed += (_, _) =>
+        {
+            StateChanged -= OnOwnerStateChanged;
+            IsVisibleChanged -= OnOwnerVisibilityChanged;
+            pluginPreviewWindow = null;
+            if (ReferenceEquals(chronoPreviewRuntime, runtime)) chronoPreviewRuntime = null;
+            runtime.Dispose();
+        };
         pluginPreviewWindow = dialog;
         dialog.Show();
         try { await runtime.Ready.WaitAsync(TimeSpan.FromSeconds(20)); }

@@ -2236,7 +2236,7 @@ export function ensureEditorProjectFromTheme(
     name: theme.displayName,
     category: theme.category === '动态时钟' ? '动态时钟' : '主题',
   });
-  if (theme.source === 'local' && (theme.imageUrl || theme.videoUrl)) {
+  if ((theme.source === 'local' || theme.onlineResourceId) && (theme.imageUrl || theme.videoUrl)) {
     const [cw, ch] = base.layouts[0].size;
     const width = theme.sourceWidth || cw;
     const height = theme.sourceHeight || ch;

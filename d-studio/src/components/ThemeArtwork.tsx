@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
+import { PreviewVisibility } from './PreviewVisibility';
 import { Monitor, Sparkles } from 'lucide-react';
 import { PluginItem, ThemeItem } from '../data/themes';
 import { PluginOverlayLayer, PomodoroRuntimeState } from './PluginWidgets';
@@ -31,8 +32,10 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
   overlayPlugins,
   pomodoroState,
   layoutIndex,
-  paused = false,
+  paused: playbackPaused = false,
 }) => {
+  const previewsVisible = useContext(PreviewVisibility);
+  const paused = playbackPaused || !previewsVisible;
   const [imgError, setImgError] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
@@ -71,7 +74,7 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
           interactive={false}
           className="h-full w-full"
         />
-        {overlayPlugins && overlayPlugins.length > 0 && (
+        {previewsVisible && overlayPlugins && overlayPlugins.length > 0 && (
           <PluginOverlayLayer
             plugins={overlayPlugins}
             portrait={portrait}
@@ -158,7 +161,7 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
             </>
           )}
         </div>
-        {overlayPlugins && overlayPlugins.length > 0 && (
+        {previewsVisible && overlayPlugins && overlayPlugins.length > 0 && (
           <PluginOverlayLayer
             plugins={overlayPlugins}
             portrait={portrait}
@@ -219,7 +222,7 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
             </div>
           </div>
         )}
-        {overlayPlugins && overlayPlugins.length > 0 && (
+        {previewsVisible && overlayPlugins && overlayPlugins.length > 0 && (
           <PluginOverlayLayer
             plugins={overlayPlugins}
             portrait={portrait}
@@ -355,7 +358,7 @@ export const ThemeArtwork: React.FC<ThemeArtworkProps> = ({
           </div>
         </>
       )}
-      {overlayPlugins && overlayPlugins.length > 0 && (
+      {previewsVisible && overlayPlugins && overlayPlugins.length > 0 && (
         <PluginOverlayLayer
           plugins={overlayPlugins}
           portrait={portrait}

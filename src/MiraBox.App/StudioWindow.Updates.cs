@@ -17,8 +17,11 @@ public sealed partial class StudioWindow
 
     string ReadUpdateSource()
     {
-        if (!File.Exists(UpdateSourceFile)) return "";
-        return JsonNode.Parse(File.ReadAllText(UpdateSourceFile))?["url"]?.GetValue<string>() ?? "";
+        var saved = File.Exists(UpdateSourceFile) ? JsonNode.Parse(File.ReadAllText(UpdateSourceFile))?["url"]?.GetValue<string>() : null;
+        if (!string.IsNullOrWhiteSpace(saved)) return saved;
+        var catalog = OnlineResourceSource.ConfiguredCatalog();
+        return catalog?.AbsolutePath == "/api/client/v1/pixbuddy/catalog"
+            ? new Uri(catalog, "/api/client/v1/pixbuddy/update.json").AbsoluteUri : "";
     }
 
     (string Mode, string Directory) InstalledLocation()
@@ -61,6 +64,8 @@ public sealed partial class StudioWindow
                 return new { current = StudioUpdateService.CurrentVersion.ToString(3), available = manifest };
             }
             if (command != "updates-install") throw new InvalidOperationException("未知更新操作。");
+            if (message.TryGetProperty("expectedVersion", out var expected) && updater.AvailableVersion != expected.GetString())
+                throw new InvalidOperationException("可安装版本已变化，请重新检查更新。");
             var install = InstalledLocation();
             var lastPercent = -1;
             var installer = await updater.Download((done, total) =>
